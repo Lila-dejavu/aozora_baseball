@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.1.6 -->
+<!-- Version 1.1.7 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -894,7 +894,7 @@ function decideCpuSwing(pitch){
    判定距離三者共用這個映射，canvas 顯示縮放/DPR 只影響
    pointerToView 的 client→邏輯換算，不進判定。 */
 var ZONE_CX = 360, ZONE_CY = 1120, ZONE_SX = 95, ZONE_SY = 170;
-var CURSOR_LIFT = 80;   // 觸控時游標在手指上方 80 邏輯像素，不被手指擋住
+var CURSOR_LIFT = 170;   // 觸控時游標在手指上方 170 邏輯像素，手掌和手指都不會擋住球和游標
 var CURSOR_ZONE_LIMIT = 1.4;   // B 錨點（游標中心）限制在好球帶框（±1）＋0.4 邊距內：
                                // 邊角球、框邊外一點的球仍打得到，拖出框外停在邊上不跳動
 function zoneToScreen(x, y){ return {x:ZONE_CX + x*ZONE_SX, y:ZONE_CY + y*ZONE_SY}; }
@@ -4247,5 +4247,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.6</div></body>
+<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.7</div></body>
 </html>
