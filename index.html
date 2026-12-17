@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.3.2 -->
+<!-- Version 1.3.3 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -2617,6 +2617,20 @@ function resolveFieldDecision(choice, reactionOverride){
     if (pool[0]) pool[0].finalTo = Math.min(3, pool[0].finalTo + 1);
     return pool[0];
   }
+  /* 積極推進判定：跑者目的地超過安打標準推進（例如一壘跑者靠一壘安打衝三壘、
+     二壘跑者靠一壘安打衝本壘）時，野手會把球傳到那個壘等他，必須競速判定：
+     球先到＝刺殺出局，跑者先到＝安全。不能只把球傳過去卻不判，
+     讓跑者踏上已有球等著的壘包還安全。標準推進（不積極）則回傳二壘，
+     不把球先丟到目的地等跑者。 */
+  function isAggressiveAdvance(mv){
+    return mv && mv.from >= 0 && mv.finalTo > mv.from + Math.max(1, f.basesHit || 1);
+  }
+  function raceToBase(mv, base, reactionSec){
+    var tThrow = throwTimeSec(f.spot, base, reactionSec);
+    var tRun = fieldRunnerRemainingSec(f, mv, base, false);
+    if (tThrow < tRun){ mv.isOut = true; mv.finalTo = base; return true; }
+    mv.isOut = false; mv.finalTo = base; return false;
+  }
   if (f.defense){
     if (choice.type === "auto"){
       if (f.kind === "grounder"){ throwTarget = 0; verdict = "OUT！刺殺出局"; banner = "你沒有點壘包，野手自己傳一壘，把打者刺殺出局了。"; }
@@ -2767,7 +2781,19 @@ function resolveFieldDecision(choice, reactionOverride){
         banner = "你按下「停！回壘」，跑者" +
                  (choice.fromFlight ? "回原壘包等球落地，只推進被迫的壘包" : "停在安全壘包不貪跑") +
                  "，安全停在" + (leadFinal >= 3 ? "本壘得分" : FIELD_BASE_NAMES[leadFinal]) + "，野手把球傳回壘上。";
-        throwTarget = Math.min(2, leadFinal); verdict = null;
+        var holdLead = f.moves.filter(function(mv){ return !mv.isOut && mv.finalTo === leadFinal; })[0];
+        if (isAggressiveAdvance(holdLead)){
+          throwTarget = leadFinal;
+          if (raceToBase(holdLead, leadFinal, 0.45)){
+            verdict = "OUT！刺殺出局";
+            banner = "你按下「停！回壘」，但領先跑者已經往" + FIELD_BASE_NAMES[leadFinal] +
+                     "衝了，傳球先到" + FIELD_BASE_NAMES[leadFinal] + "等他，跑者被刺殺出局了。";
+          } else {
+            verdict = leadFinal >= 3 ? "SAFE！安全得分" : "SAFE！安全上壘";
+            banner = "你按下「停！回壘」，領先跑者趕在傳球前先到" +
+                     (leadFinal >= 3 ? "本壘得分" : FIELD_BASE_NAMES[leadFinal]) + "，安全停住。";
+          }
+        } else { throwTarget = 1; verdict = null; }   // 回傳二壘，不把球先丟到目的地等跑者
       }
     } else {                                                           // 沒按衝：保守預設停壘
       if (f.kind === "grounder"){ throwTarget = 0; verdict = "OUT！刺殺出局";
@@ -2777,8 +2803,24 @@ function resolveFieldDecision(choice, reactionOverride){
                         FIELD_BASE_NAMES[cand.from] + "沒有觸壘衝" + FIELD_BASE_NAMES[Math.min(3, cand.from+1)] +
                         "，保住出局數。"
                       : "飛球接殺，打者出局，跑者停在原壘包。"; }
-      else { throwTarget = lead.to; verdict = null;
-        banner = "你沒有按「衝！」，跑者保守停壘不貪跑，安全停在" + FIELD_BASE_NAMES[lead.to] + "。"; }
+      else if (isAggressiveAdvance(lead)){
+        /* 沒按衝但標準推進已把跑者送往多一個壘（一壘→三壘、二壘→本壘）：
+           野手把球傳到那個壘，球先到就出局，不能踏上已有球的壘包還安全 */
+        throwTarget = lead.finalTo;
+        if (raceToBase(lead, lead.finalTo, 0.45)){
+          verdict = "OUT！刺殺出局";
+          banner = "傳球先到" + FIELD_BASE_NAMES[lead.finalTo] + "等著了，" +
+                   FIELD_BASE_NAMES[lead.from] + "跑者衝" + FIELD_BASE_NAMES[lead.finalTo] +
+                   "還沒跑到，被刺殺出局了。下次可以按「停！回壘」叫他停在前一個壘。";
+        } else {
+          verdict = lead.finalTo >= 3 ? "SAFE！安全得分" : "SAFE！安全上壘";
+          banner = FIELD_BASE_NAMES[lead.from] + "跑者趕在傳球前先衝到" +
+                   (lead.finalTo >= 3 ? "本壘得分" : FIELD_BASE_NAMES[lead.finalTo]) + "，安全！";
+        }
+      }
+      else { throwTarget = 1; verdict = null;   // 回傳二壘，不把球先丟到目的地等跑者
+        banner = "你沒有按「衝！」，跑者保守停壘不貪跑，安全停在" +
+                 (lead.to >= 3 ? "本壘得分" : FIELD_BASE_NAMES[lead.to]) + "。"; }
     }
   }
   f.verdict = verdict;
@@ -4568,5 +4610,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.3.2</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.3.3</div></body>
 </html>
