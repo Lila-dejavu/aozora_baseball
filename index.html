@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.2.0 -->
+<!-- Version 1.2.1 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -382,7 +382,7 @@ table.growth th,table.growth td{padding:5px 4px;border-bottom:1.5px solid var(--
 table.growth td:first-child,table.growth th:first-child{text-align:left;font-weight:900}
 table.growth .up{color:var(--good);font-weight:900}
 .ability-desc{font-size:12.5px;color:var(--ink2);font-weight:700}
-.hero-img{width:100%;height:100%;object-fit:cover;display:block;position:absolute;inset:0}
+.hero-img{width:100%;height:min(42vh,400px);object-fit:cover;object-position:center 58%;display:block}
 
 /* ---- 1.2.0 試玩修復 ---- */
 html,body{overflow-x:hidden}
@@ -404,7 +404,7 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
 .player-row .pstats{font-size:12.5px;line-height:1.5;word-break:keep-all;overflow-wrap:break-word}
 .player-row .pname{white-space:nowrap}
 .koshien-hero{min-height:0}
-.menu-hero img{height:min(34vh,330px);object-position:center 58%}
+
 .menu-hero .shade{padding:30px 18px 14px}
 .menu-hero .sub{font-size:clamp(13.5px,3.8vw,18px);text-wrap:balance}
 .big-btn.play.alt{background:linear-gradient(135deg,#2e7fc2,#17517f)}
@@ -4426,5 +4426,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.2.0</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.2.1</div></body>
 </html>
