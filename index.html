@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.3.4 -->
+<!-- Version 1.3.5 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -277,7 +277,7 @@ canvas#field{display:block; width:100%; height:100%; touch-action:none;
   text-shadow:0 2px 0 rgba(0,0,0,.4)}
 .toggle-btn.sel{background:#d93a2b; border-color:#fff}
 /* 進攻跑壘控制：下方兩顆大按鈕，拇指好按，只蓋住本壘後方前景不擋球場 */
-.run-controls{position:absolute; left:10px; right:10px; z-index:12; display:flex; gap:10px;
+.run-controls{position:absolute; left:10px; right:10px; z-index:20; display:flex; gap:10px;
   pointer-events:auto;
   bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 .run-controls[hidden]{display:none}
@@ -497,7 +497,7 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
         <li><b>比賽：</b>標準 9 局（也可選快速 3 局），<b>每個打席都親手打、每一球都親手投</b>，沒有文字快轉。打線照順序輪流上來；投手一直投，體力下降或被打爆時按右上角「換投」換救援投手，每個投手會的球種不同。分差超過 10 分直接扣倒提前結束；淘汰賽平手打延長賽分勝負。</li>
         <li><b>打擊（重疊判定）：</b>手指<b>按住畫面</b>投手才會投球，按住拖曳移動游標（游標在手指上方），<b>放開手指就是揮棒</b>。球變大、出現光圈進可擊球區後，把游標<b>蓋住球一半（50%）以上</b>放開就打出去，綠圈「打得到！」就是蓋夠了；15–50% 擦棒界外，不到 15% 揮空。游標偏右打往右、偏左打往左；游標在球正下方一點撈起來飛得最遠（全壘打），壓在球上方只會變滾地球，撈太低會變沖天炮高飛球被接殺。游標中心鎖在好球帶框加一點邊距內，框只有半透明細線不擋視線。想放掉就按住不放選球。打擊能力高的球員游標更大，力量高打得更遠。</li>
         <li><b>投球：</b>左邊選球種（<b>球種要培養解鎖</b>：每個投手一開始只有直球＋一種變化球，其他在訓練週練新球種學，已會的能升級；對手王牌也只會他的球種，打席開始會告訴你），按住拖曳瞄準（游標在手指上方，預覽變化軌跡，可投帶外誘打），放開開始投球；在投手抬腿到最高點、球發亮時再點一下畫面放球，不點也會自動出手。</li>
-        <li><b>守備全場視角：</b>球進場內切全場畫面。守備時要在球飛行中<b>先點好要傳的壘包</b>，野手接到球立刻傳（沒點就自動傳正確壘）；進攻時下方兩顆大按鈕也要在球飛行中先按好：<b>「停！回壘」</b>叫跑者回原壘包，<b>「衝！」</b>多跑一個壘。接殺/接球瞬間立刻判定，不會等你決定；沒按就預設回壘保守。</li>
+        <li><b>守備全場視角：</b>球進場內切全場畫面。守備時要在球飛行中<b>先點好要傳的壘包</b>，野手接到球立刻傳（沒點就自動傳正確壘）；進攻時下方兩顆大按鈕也要在球飛行中先按好：<b>「停！回壘」</b>叫跑者回原壘包，<b>「衝！」</b>多跑一個壘。接殺/接球瞬間立刻判定，不會等你決定；沒按就預設回壘保守。推進很保守：只有三壘跑者會衝本壘，一壘安打二壘跑者停三壘、一壘跑者停二壘（快腿拚三壘），打者停在安打壘數，不是全壘打不會拼命衝本壘；想多跑一個壘自己按「衝！」挑戰，貪跑可能被刺殺。</li>
       </ul>
     </div>
     <p class="menu-note">青空高中 · 從地區大會一路打進甲子園 · 手機直式就能玩</p>
@@ -1302,11 +1302,17 @@ function advanceOnHitPure(bases, basesHit, batter){
     var r = bases[i];
     if (!r) continue;
     var dest;
+    /* 保守合理推進:只有三壘跑者會衝本壘;一、二壘跑者不每個都往本壘衝。
+       一壘安打:三壘回本壘、二壘到三壘、一壘到二壘(快腿才拚三壘,要競速);
+       二壘安打:二、三壘回本壘、一壘到三壘停住;三壘安打以上全回本壘。
+       打者停在安打壘數(一壘安打上一壘),不是全壘打不拼命衝本壘;
+       想多跑一個壘按「衝!」挑戰,貪跑可能被刺殺。 */
     if (basesHit === 1){
-      if (i === 2 || i === 1) dest = 3;
-      else dest = (r.speed >= 60 || batter.speed >= 62) ? 2 : 1;
+      if (i === 2) dest = 3;
+      else if (i === 1) dest = 2;
+      else dest = r.speed >= 62 ? 2 : 1;
     } else if (basesHit === 2){
-      dest = (i === 0 && r.speed < 58) ? 2 : 3;
+      dest = i === 0 ? 2 : 3;
     } else dest = 3;
     moves.push({name:r.name, isHero:!!r.isHero, speed:r.speed, from:i, to:dest});
     if (dest >= 3) runs++;
@@ -1595,7 +1601,10 @@ function updateRunControls(){
     return;
   }
   var f = M.field;
-  var done = f.resolved || f.stage === "throw" || f.stage === "settle";
+  /* 球飛行中停/衝兩顆大按鈕一定要看得到、按得到;接球瞬間立刻判定,
+     判定後(stage throw/settle)才算 done。飛行時間已拉長到 2.3 秒以上,
+     不再一閃就結算、像按鈕被拿掉一樣。 */
+  var done = f.stage === "throw" || f.stage === "settle";
   /* 結算後若玩家沒做決定就直接收起按鈕，不留按不下去的灰按鈕；
      玩家按過停/衝則保留顯示「已回壘/衝壘中…」當回饋 */
   if (done && f.runChoice !== "hold" && f.runChoice !== "send"){ wrap.hidden = true; return; }
@@ -2339,23 +2348,23 @@ function fieldFlight(kind, dir, flight){
   dir = clamp(dir || 0, -1, 1);
   flight = flight || (kind === "grounder" ? "ground" : "air");
   if (kind === "grounder")
-    return {spot:{x:360+dir*205, y:838}, flightDur:950, simSec:2.2, arc:0, flight:flight};
+    return {spot:{x:360+dir*205, y:838}, flightDur:1600, simSec:2.2, arc:0, flight:flight};
   if (kind === "single"){
     if (flight === "ground")
-      return {spot:{x:360+dir*235, y:648}, flightDur:1150, simSec:3.1, arc:0, flight:flight};
+      return {spot:{x:360+dir*235, y:648}, flightDur:2300, simSec:3.1, arc:0, flight:flight};
     if (flight === "line")
-      return {spot:{x:360+dir*230, y:540}, flightDur:1100, simSec:3.1, arc:52, flight:flight};
-    return {spot:{x:360+dir*228, y:528}, flightDur:1150, simSec:3.1, arc:95, flight:flight};
+      return {spot:{x:360+dir*230, y:540}, flightDur:2300, simSec:3.1, arc:52, flight:flight};
+    return {spot:{x:360+dir*228, y:528}, flightDur:2300, simSec:3.1, arc:95, flight:flight};
   }
   if (kind === "double")
     return {spot:{x:360+dir*248, y:flight === "line" ? 432 : 408},
-            flightDur:1300, simSec:3.8, arc:flight === "line" ? 66 : 120, flight:flight};
+            flightDur:2500, simSec:3.8, arc:flight === "line" ? 66 : 120, flight:flight};
   if (kind === "triple")
-    return {spot:{x:360+dir*242, y:332}, flightDur:1450, simSec:4.6, arc:135, flight:flight};
+    return {spot:{x:360+dir*242, y:332}, flightDur:2700, simSec:4.6, arc:135, flight:flight};
   /* fly：pop 是沖天炮（淺、高），air 是外野飛球 */
   if (flight === "pop")
-    return {spot:{x:360+dir*150, y:560}, flightDur:1500, simSec:3.8, arc:215, flight:flight};
-  return {spot:{x:360+dir*198, y:438}, flightDur:1550, simSec:3.8, arc:165, flight:flight};
+    return {spot:{x:360+dir*150, y:560}, flightDur:2600, simSec:3.8, arc:215, flight:flight};
+  return {spot:{x:360+dir*198, y:438}, flightDur:2700, simSec:3.8, arc:165, flight:flight};
 }
 /* 全場視角球的位置（純函數），bt 0–1：
    飛球接殺＝球在空中被接住（終點在地面上方 42，永不落地）；
@@ -2629,6 +2638,10 @@ function resolveFieldDecision(choice, reactionOverride){
      讓跑者踏上已有球等著的壘包還安全。標準推進（不積極）則回傳二壘，
      不把球先丟到目的地等跑者。 */
   function isAggressiveAdvance(mv){
+    /* 快腿一壘安打拚三壘是標準推進,不是貪跑:野手回傳二壘擋打者,
+       不把球先丟到三壘等他(守備玩家自己點傳三壘仍會競速判定)。
+       其他超過標準推進的才算積極推進,要競速。 */
+    if (mv && f.basesHit === 1 && mv.from === 0 && mv.finalTo === 2) return false;
     return mv && mv.from >= 0 && mv.finalTo > mv.from + Math.max(1, f.basesHit || 1);
   }
   function raceToBase(mv, base, reactionSec){
@@ -2792,7 +2805,9 @@ function resolveFieldDecision(choice, reactionOverride){
                                                    .map(function(mv){ return mv.finalTo; }));
         banner = "你按下「停！回壘」，跑者" +
                  (choice.fromFlight ? "回原壘包等球落地，只推進被迫的壘包" : "停在安全壘包不貪跑") +
-                 "，安全停在" + (leadFinal >= 3 ? "本壘得分" : FIELD_BASE_NAMES[leadFinal]) + "，野手把球傳回壘上。";
+                 "：" + f.moves.filter(function(mv){ return !mv.isOut; })
+                        .map(function(mv){ return mv.name + (mv.finalTo >= 3 ? "回本壘得分" : "停在" + FIELD_BASE_NAMES[mv.finalTo]); })
+                        .join("、") + "，野手把球傳回壘上。";
         var holdLead = f.moves.filter(function(mv){ return !mv.isOut && mv.finalTo === leadFinal; })[0];
         if (isAggressiveAdvance(holdLead)){
           throwTarget = leadFinal;
@@ -2831,8 +2846,10 @@ function resolveFieldDecision(choice, reactionOverride){
         }
       }
       else { throwTarget = 1; verdict = null;   // 回傳二壘，不把球先丟到目的地等跑者
-        banner = "你沒有按「衝！」，跑者保守停壘不貪跑，安全停在" +
-                 (lead.to >= 3 ? "本壘得分" : FIELD_BASE_NAMES[lead.to]) + "。"; }
+        banner = "你沒有按「衝！」，跑者保守推進不貪跑：" +
+                 f.moves.filter(function(mv){ return !mv.isOut; })
+                        .map(function(mv){ return mv.name + (mv.finalTo >= 3 ? "回本壘得分" : "停在" + FIELD_BASE_NAMES[mv.finalTo]); })
+                        .join("、") + "。"; }
     }
   }
   f.verdict = verdict;
@@ -4642,5 +4659,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.3.4</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.3.5</div></body>
 </html>
