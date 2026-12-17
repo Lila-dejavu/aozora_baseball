@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.1.2 -->
+<!-- Version 1.1.3 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -428,7 +428,7 @@ table.growth .up{color:var(--good);font-weight:900}
         <li><b>球隊經營：</b>你是青空高中的監督。調整 1–9 棒打線與先發投手、挑隊友重點培養、招募新人，週曆推進：訓練週與比賽交替，先練習賽，再地區大會淘汰賽，贏進甲子園打到決賽。教練每週會給一句具體建議，照著想想看。</li>
         <li><b>養成：</b>訓練週 3 個訓練點，選球員再選項目——打擊特訓游標變大、力量特訓球飛更遠、跑壘特訓衝壘更快、守備特訓傳球更快、投球特訓練球速/控球/變化/耐力或學新球種。訓練累積<b>經驗值</b>，滿 100 能力 +1（潛力型成長 ×2.2、怪物新人 ×0.6）。連續特訓會累積<b>疲勞</b>：疲勞高訓練效果打折、比賽有效能力下降、投手先發體力變少；花 1 點「休息恢復」或等週與週之間自然恢復。每週每人還有<b>狀態</b>（絕佳～低潮）影響有效能力，賽前在名單看得到，狀態差的先發可以考慮換人。</li>
         <li><b>特殊能力：</b>能力練到門檻、或比賽打出表現（全壘打、單場 3 安打、單場 8 次三振）可習得，每人最多 2 個，效果真的進比賽：關鍵先生得點圈/後半局擊球更強、選球眼游標更大、快腿跑壘更快、守備職人全隊傳球更快、鐵腕投手體力消耗減半、奪三振更容易讓打者揮空。</li>
-        <li><b>招募：</b>候選人有球探評價（現在能力/潛力星等/擅長項目）。招募點數有限：怪物新人要 3 點、中庸型 2 點、潛力型 1 點，每個訓練週 +1 點。怪物即戰力但貴又成長慢，潛力型便宜但要花時間養，自己取捨。</li>
+        <li><b>招募：</b>候選人有球探評價（現在能力/潛力星等/擅長項目）。招募點數有限：怪物新人要 3 點、中庸型 2 點、潛力型 1 點，每個訓練週 +1 點。怪物新人很稀有，不會每週出現（整個賽季最多兩次），即戰力但貴又成長慢；潛力型便宜但要花時間養，自己取捨。</li>
         <li><b>比賽：</b>標準 9 局（也可選快速 3 局），<b>每個打席都親手打、每一球都親手投</b>，沒有文字快轉。打線照順序輪流上來；投手一直投，體力下降或被打爆時按右上角「換投」換救援投手，每個投手會的球種不同。分差超過 10 分直接扣倒提前結束；淘汰賽平手打延長賽分勝負。</li>
         <li><b>打擊（重疊判定）：</b>手指<b>按住畫面</b>投手才會投球，按住拖曳移動游標（游標在手指上方），<b>放開手指就是揮棒</b>。球變大、出現光圈進可擊球區後，把游標<b>蓋住球一半（50%）以上</b>放開就打出去，綠圈「打得到！」就是蓋夠了；15–50% 擦棒界外，不到 15% 揮空。游標偏右打往右、偏左打往左；游標在球正下方一點撈起來飛得最遠（全壘打），壓在球上方只會變滾地球，撈太低會變沖天炮高飛球被接殺。游標中心鎖在好球帶框加一點邊距內，框只有半透明細線不擋視線。想放掉就按住不放選球。打擊能力高的球員游標更大，力量高打得更遠。</li>
         <li><b>投球：</b>左邊選球種（<b>球種要培養解鎖</b>：每個投手一開始只有直球＋一種變化球，其他在訓練週練新球種學，已會的能升級；對手王牌也只會他的球種，打席開始會告訴你），按住拖曳瞄準（預覽變化軌跡，可投帶外誘打），放開開始投球，手臂舉到最高點再點一下放球，不點也會自動出手。</li>
@@ -3347,7 +3347,16 @@ function genCandidates(){
     p.candId = "c"+Math.floor(rnd(10000,99999))+"_"+kind;
     return p;
   }
-  G.candidates = [make("monster"), make("normal"), make("potential")];
+  /* 怪物新人很稀有：每週三個候選人大多是中庸/潛力型，
+     怪物出現率約 12%，一週最多一個，整個賽季最多出現兩次。 */
+  G.monstersSeen = G.monstersSeen || 0;
+  var kinds = [], hasMonster = false;
+  for (var i=0;i<3;i++){
+    var roll = Math.random();
+    if (!hasMonster && G.monstersSeen < 2 && roll < 0.12){ kinds.push("monster"); hasMonster = true; G.monstersSeen++; }
+    else kinds.push(roll < 0.55 ? "normal" : "potential");
+  }
+  G.candidates = kinds.map(make);
 }
 var RECRUIT_COST = {monster:3, normal:2, potential:1};
 function scoutReport(c){
@@ -4245,5 +4254,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.2</div></body>
+<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.3</div></body>
 </html>
