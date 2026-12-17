@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.1.0 -->
+<!-- Version 1.1.1 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -1592,9 +1592,13 @@ var canvas = $("field");
 var ctx = canvas.getContext("2d");
 var VIEW_W = 720, VIEW_H = 1560;
 var activePointerId = null;
+var VIEW_SX = 1.22, VIEW_SY = 0.93; /* 畫面放寬：球場橫向拉開、縱向壓一點，不再細長 */
 function pointerToView(e){
   var r = canvas.getBoundingClientRect();
-  return {x:(e.clientX-r.left)/r.width*VIEW_W, y:(e.clientY-r.top)/r.height*VIEW_H};
+  var x = (e.clientX-r.left)/r.width*VIEW_W;
+  var y = (e.clientY-r.top)/r.height*VIEW_H;
+  return {x: VIEW_W/2 + (x-VIEW_W/2)/VIEW_SX,
+          y: VIEW_H/2 + (y-VIEW_H/2)/VIEW_SY};
 }
 function updatePointerTarget(e){
   if (!M || M.over || M.phase === "sim") return;
@@ -1820,7 +1824,7 @@ function drawSprite(idx, cx, bottomY, size, hue, flip){
   if (!SPRITE_SHEET.complete || !SPRITE_SHEET.naturalWidth) return false;
   ctx.save();
   ctx.translate(cx, bottomY);
-  if (flip) ctx.scale(-1,1);
+  ctx.scale((flip?-1:1)/VIEW_SX, 1/VIEW_SY);
   if (hue) ctx.filter = "hue-rotate("+hue+"deg) saturate(1.15)";
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(SPRITE_SHEET, (idx%4)*128, Math.floor(idx/4)*128, 128, 128,
@@ -1858,7 +1862,7 @@ function drawBatter(now){
   ctx.beginPath(); ctx.ellipse(572,1545,120,18,0,0,Math.PI*2); ctx.fill();
   var idx = swingT < 1 ? 1 : 0;
   var lunge = swingT < 1 ? Math.sin(swingT*Math.PI)*22 : 0;
-  if (!drawSprite(idx, 572-lunge, 1552+idle*0.35, 470, hue, true)){
+  if (!drawSprite(idx, 572-lunge, 1552+idle*0.35, 470, hue, false)){
     circle(572,1300,90,"#1d6fb8");
   }
 }
@@ -2937,6 +2941,8 @@ function drawFieldView(now){
 
 function drawScene(now){
   ctx.setTransform(1.5,0,0,1.5,0,0);
+  ctx.fillStyle = "#3a8530"; ctx.fillRect(0,0,VIEW_W,VIEW_H);
+  ctx.translate(VIEW_W/2, VIEW_H/2); ctx.scale(VIEW_SX, VIEW_SY); ctx.translate(-VIEW_W/2, -VIEW_H/2);
   if (M && M.contactFx && M.contactFx.quality > 0.68){
     var fxAge = now - M.contactFx.at;
     if (fxAge >= 60 && fxAge < 190){
@@ -4239,5 +4245,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.0</div></body>
+<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.1</div></body>
 </html>
