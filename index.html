@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.2.1 -->
+<!-- Version 1.3.0 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -424,6 +424,34 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
 .toast[hidden]{display:none}
 .compare-line{margin-top:8px;background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:8px 11px;font-size:13.5px;font-weight:800}
 .compare-line .up{color:var(--good)} .compare-line .down{color:var(--bad)}
+
+/* ===== 開羅風訓練小動畫 ===== */
+.train-anim{position:fixed;inset:0;z-index:80;background:rgba(8,20,38,.72);display:flex;align-items:center;justify-content:center;padding:18px}
+.train-anim[hidden]{display:none}
+.ta-card{width:min(92vw,380px);background:linear-gradient(180deg,#8fd0f5 0%,#cdeffd 46%,#7cc24f 46.5%,#5da33e 100%);border:4px solid #fff;border-radius:22px;box-shadow:0 18px 44px rgba(0,0,0,.45);overflow:hidden;text-align:center;position:relative}
+.ta-title{background:rgba(10,24,42,.88);color:#ffd873;font-weight:900;font-size:19px;padding:10px 12px;letter-spacing:.06em}
+.ta-stage{position:relative;height:210px}
+.ta-stage:before{content:"";position:absolute;left:50%;bottom:18px;width:230px;height:56px;transform:translateX(-50%);background:radial-gradient(ellipse at center,#d9a05f 0 55%,rgba(217,160,95,0) 72%);border-radius:50%}
+.ta-sprite{position:absolute;left:50%;bottom:26px;width:150px;height:150px;margin-left:-75px;background-repeat:no-repeat;background-size:400% 200%;image-rendering:pixelated;filter:drop-shadow(0 6px 4px rgba(0,0,0,.3))}
+.ta-swing{animation:taSwing .45s ease-in-out infinite alternate;transform-origin:50% 85%}
+.ta-run{animation:taRun .5s ease-in-out infinite alternate}
+.ta-hop{animation:taHop .4s ease-in-out infinite alternate}
+.ta-rest{animation:taRest 1.4s ease-in-out infinite alternate}
+@keyframes taSwing{from{transform:rotate(-7deg) translateY(0)}to{transform:rotate(8deg) translateY(-8px)}}
+@keyframes taRun{from{transform:translateX(-46px) translateY(0)}to{transform:translateX(46px) translateY(-10px)}}
+@keyframes taHop{from{transform:translateY(0) scale(1,1)}to{transform:translateY(-16px) scale(.97,1.04)}}
+@keyframes taRest{from{transform:translateY(0) rotate(-2deg)}to{transform:translateY(-5px) rotate(2deg)}}
+.ta-float{position:absolute;font-weight:900;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.35);animation:taFloat 1.15s ease-out infinite;pointer-events:none}
+@keyframes taFloat{0%{opacity:0;transform:translateY(8px) scale(.7)}25%{opacity:1}100%{opacity:0;transform:translateY(-52px) scale(1.15)}}
+.ta-barwrap{margin:0 20px;background:rgba(255,255,255,.75);border:2.5px solid #23405e;border-radius:999px;height:18px;overflow:hidden}
+.ta-bar{height:100%;width:0;background:repeating-linear-gradient(45deg,#ffb62e 0 12px,#ffcf5e 12px 24px);transition:width 2.1s linear}
+.ta-result{min-height:52px;padding:9px 16px 4px;font-weight:900;color:#17324e;font-size:16.5px;line-height:1.45}
+.ta-done{font-size:23px;color:#d93a2b;letter-spacing:.12em;animation:taPop .45s ease-out}
+@keyframes taPop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.18)}100%{transform:scale(1);opacity:1}}
+.ta-flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.ta-flash.go{animation:taFlash .55s ease-out}
+@keyframes taFlash{0%{opacity:.85}100%{opacity:0}}
+.ta-skip{padding:0 0 13px;color:#33526e;font-size:13px;font-weight:800}
 </style>
 </head>
 <body>
@@ -502,6 +530,17 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
       </div>
     </div>
     <div class="toast" id="club-toast" hidden role="status"></div>
+<div class="train-anim" id="train-anim" hidden role="dialog" aria-label="訓練動畫">
+  <div class="ta-card">
+    <div class="ta-title" id="ta-title">特訓中…</div>
+    <div class="ta-stage" id="ta-stage"><div class="ta-sprite" id="ta-sprite"></div></div>
+    <div class="ta-barwrap"><div class="ta-bar" id="ta-bar"></div></div>
+    <div class="ta-result" id="ta-result"></div>
+    <div class="ta-skip">點一下跳過</div>
+    <div class="ta-flash" id="ta-flash"></div>
+  </div>
+</div>
+
   </section>
 
   <!-- ============ 比賽：滿版球場，資訊只在角落 ============ -->
@@ -3555,6 +3594,61 @@ function showToast(msg){
 }
 
 /* ---------------- 培養訓練 ---------------- */
+/* ---------------- 開羅風訓練小動畫 ---------------- */
+var trainAnimBusy = false, trainAnimTimer = null, trainAnimDone = null;
+function taSpritePos(idx){ return ((idx%4)*33.333) + "% " + (Math.floor(idx/4)*100) + "%"; }
+function playTrainAnim(o){
+  var box = $("train-anim"); if (!box){ if (o.onDone) o.onDone(); return; }
+  trainAnimBusy = true; trainAnimDone = o.onDone || null;
+  $("ta-title").textContent = o.title;
+  var sp = $("ta-sprite");
+  sp.style.backgroundImage = "url(" + SPRITE_SHEET.src + ")";
+  sp.style.backgroundPosition = taSpritePos(o.pose);
+  sp.className = "ta-sprite " + o.motion;
+  var stage = $("ta-stage");
+  stage.querySelectorAll(".ta-float").forEach(function(el){ el.remove(); });
+  var marks = o.rest ? ["Z","z","z","♪"] : ["♪","★","汗","♪","★"];
+  marks.forEach(function(m,i){
+    var f = document.createElement("div"); f.className = "ta-float"; f.textContent = m;
+    f.style.left = (34 + i*9) + "%"; f.style.bottom = (118 + (i%2)*22) + "px";
+    f.style.fontSize = (m === "汗" ? 15 : 24) + "px";
+    f.style.animationDelay = (i*0.22) + "s"; stage.appendChild(f);
+  });
+  var xp = document.createElement("div"); xp.className = "ta-float"; xp.textContent = o.floater;
+  xp.style.left = "56%"; xp.style.bottom = "150px"; xp.style.fontSize = "21px"; xp.style.color = "#ffe27a";
+  stage.appendChild(xp);
+  var res = $("ta-result"); res.textContent = o.working; res.className = "ta-result";
+  var bar = $("ta-bar"); bar.style.transition = "none"; bar.style.width = "0";
+  box.hidden = false;
+  requestAnimationFrame(function(){ bar.style.transition = "width 2.1s linear"; bar.style.width = "100%"; });
+  var altTimer = null;
+  if (o.altPose != null){
+    var flip = false;
+    altTimer = setInterval(function(){ flip = !flip; sp.style.backgroundPosition = taSpritePos(flip ? o.altPose : o.pose); }, 230);
+  }
+  var finished = false;
+  function finish(){
+    if (finished) return; finished = true;
+    if (altTimer) clearInterval(altTimer);
+    if (trainAnimTimer) clearTimeout(trainAnimTimer);
+    var fl = $("ta-flash"); fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
+    res.innerHTML = '<div class="ta-done">' + (o.rest ? "休息完成！" : "特訓完成！") + '</div>' + o.result;
+    $("ta-title").textContent = o.rest ? "恢復好了 😌" : "練完了！";
+    trainAnimTimer = setTimeout(function(){
+      box.hidden = true; trainAnimBusy = false;
+      var cb = trainAnimDone; trainAnimDone = null; if (cb) cb();
+    }, 850);
+  }
+  box.onclick = finish;
+  trainAnimTimer = setTimeout(finish, 2200);
+}
+function trainPoseFor(stat){
+  if (stat === "hit" || stat === "power") return {pose:0, altPose:1, motion:"ta-swing"};
+  if (stat === "speed") return {pose:6, altPose:null, motion:"ta-run"};
+  if (stat === "def") return {pose:4, altPose:5, motion:"ta-hop"};
+  return {pose:2, altPose:3, motion:"ta-hop"}; /* 投手系 */
+}
+
 var trainSelId = null;
 function trainActionsFor(p){
 var acts = [
@@ -3580,6 +3674,7 @@ txt += " 離下一個 +1 還差 "+(100-res.progress)+" 經驗。疲勞 "+Math.ro
 return txt;
 }
 function doTrainPlayer(stat){
+if (trainAnimBusy) return;
 var ev = currentEvent();
 if (!ev || ev.type !== "train" || G.trainPoints <= 0) return;
 var p = playerById(trainSelId) || G.roster[0];
@@ -3594,9 +3689,16 @@ G.lastTrain = trainResultText(p, stat, res, before)+
 " 剩餘訓練點 "+G.trainPoints+"。";
 G.log.unshift("特訓："+G.lastTrain);
 if (res.ups>0 || gained.length) sndCheer(false); else sndTap();
-saveGame(); renderClub(); showToast("📈 " + G.lastTrain);
+saveGame(); renderClub();
+var _pose = trainPoseFor(stat);
+playTrainAnim({pose:_pose.pose, altPose:_pose.altPose, motion:_pose.motion,
+  title:p.name+" "+STAT_LABELS[stat]+"特訓中…", working:"揮汗特訓中…",
+  floater:"經驗 +"+res.xpGain,
+  result:STAT_LABELS[stat]+" 經驗 +"+res.xpGain+(res.ups>0 ? "　"+STAT_LABELS[stat]+" "+before+" → "+p[stat]+"！" : "　離 +1 還差 "+(100-res.progress)),
+  onDone:function(){ showToast("📈 " + G.lastTrain); }});
 }
 function doRestPlayer(){
+if (trainAnimBusy) return;
 var ev = currentEvent();
 if (!ev || ev.type !== "train" || G.trainPoints <= 0) return;
 var p = playerById(trainSelId) || G.roster[0];
@@ -3610,9 +3712,15 @@ G.lastTrain = p.name+" 休息恢復：疲勞 "+beforeF+" → "+Math.round(p.fati
 "。有效打擊 "+effStat(p,"hit")+"、有效力量 "+effStat(p,"power")+
 "，比賽表現回來了。剩餘訓練點 "+G.trainPoints+"。";
 G.log.unshift("休息："+G.lastTrain);
-sndTap(); saveGame(); renderClub(); showToast("😌 " + G.lastTrain);
+sndTap(); saveGame(); renderClub();
+playTrainAnim({pose:4, altPose:null, motion:"ta-rest", rest:true,
+  title:p.name+" 休息中…", working:"好好睡一覺…",
+  floater:"疲勞 "+beforeF+" → "+Math.round(p.fatigue),
+  result:"疲勞 "+beforeF+" → "+Math.round(p.fatigue)+"　狀態 "+FORM_FACES[p.form]+" "+FORM_LABELS[p.form],
+  onDone:function(){ showToast("😌 " + G.lastTrain); }});
 }
 function doPitchTrainPlayer(key){
+  if (trainAnimBusy) return;
   var ev = currentEvent();
   if (!ev || ev.type !== "train" || G.trainPoints <= 0) return;
   var p = playerById(trainSelId);
@@ -3633,7 +3741,12 @@ G.lastTrain = (lv === 0
 (gained.length ? " "+abilityGainText(p,gained) : "")+
 " 剩餘訓練點 "+G.trainPoints+"。";
 G.log.unshift("球種特訓："+G.lastTrain);
-sndCheer(false); saveGame(); renderClub(); showToast("⚾ " + G.lastTrain);
+sndCheer(false); saveGame(); renderClub();
+playTrainAnim({pose:2, altPose:3, motion:"ta-hop",
+  title:p.name+" "+PITCH_TYPES[key].name+"特訓中…", working:"一球一球練手感…",
+  floater:(lv===0 ? "學會新球種！" : PITCH_TYPES[key].name+" Lv."+(lv+1)),
+  result:(lv===0 ? "學會「"+PITCH_TYPES[key].name+"」Lv.1！" : PITCH_TYPES[key].name+" 精進到 Lv."+(lv+1)+"！")+"　變化經驗 +"+res.xpGain,
+  onDone:function(){ showToast("⚾ " + G.lastTrain); }});
 }
 function finishTrainWeek(){
   var ev = currentEvent();
@@ -4426,5 +4539,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.2.1</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.3.0</div></body>
 </html>
