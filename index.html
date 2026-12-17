@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.1.1 -->
+<!-- Version 1.1.2 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -2577,8 +2577,8 @@ function resolveFieldDecision(choice, reactionOverride){
                  "；打者被野手傳一壘刺殺出局了。";
       } else if (f.kind === "fly"){
         f.moves.forEach(function(mv){ if (mv.from >= 0) mv.finalTo = mv.from; });
-        throwTarget = null; verdict = null;
-        banner = "你按下「停！回壘」，跑者立刻停下回原壘包觸壘。飛球接殺只有打者出局，沒有被傳殺雙殺。";
+        throwTarget = cand ? cand.from : 1; verdict = null;
+        banner = "你按下「停！回壘」，跑者立刻停下回原壘包觸壘，野手把球傳回壘上。飛球接殺只有打者出局，沒有被傳殺雙殺。";
       } else {                                                         // 安打：停在安全壘包，不貪多一個
         if (choice.fromFlight){
           /* 球在空中就叫停：落地後只推進被打者逼迫的壘包，其餘回原壘 */
@@ -2590,17 +2590,17 @@ function resolveFieldDecision(choice, reactionOverride){
                    prevFinal = mv.finalTo;
                  });
         }
-        throwTarget = null; verdict = null;
         var leadFinal = Math.max.apply(null, f.moves.filter(function(mv){ return !mv.isOut; })
                                                    .map(function(mv){ return mv.finalTo; }));
         banner = "你按下「停！回壘」，跑者" +
                  (choice.fromFlight ? "回原壘包等球落地，只推進被迫的壘包" : "停在安全壘包不貪跑") +
-                 "，安全停在" + (leadFinal >= 3 ? "本壘得分" : FIELD_BASE_NAMES[leadFinal]) + "。";
+                 "，安全停在" + (leadFinal >= 3 ? "本壘得分" : FIELD_BASE_NAMES[leadFinal]) + "，野手把球傳回壘上。";
+        throwTarget = Math.min(2, leadFinal); verdict = null;
       }
     } else {                                                           // 沒按衝：保守預設停壘
       if (f.kind === "grounder"){ throwTarget = 0; verdict = "OUT！刺殺出局";
         banner = "你沒有按「衝！」讓打者全力衝刺，被野手傳一壘刺殺出局了。"; }
-      else if (f.kind === "fly"){ if (cand) cand.finalTo = cand.from; verdict = null;
+      else if (f.kind === "fly"){ if (cand) cand.finalTo = cand.from; verdict = null; throwTarget = cand ? cand.from : 1;
         banner = cand ? "你沒有按「衝！」，" + FIELD_BASE_NAMES[cand.from] + "跑者保守停在" +
                         FIELD_BASE_NAMES[cand.from] + "沒有觸壘衝" + FIELD_BASE_NAMES[Math.min(3, cand.from+1)] +
                         "，保住出局數。"
@@ -2735,13 +2735,13 @@ function fieldRunnerPos(f, mv, now){
   var pathTo = mv.from >= 0 ? Math.max(capTo, Math.min(mv.from+1, 3)) : capTo;
   return fieldPathPoint(mv.from, pathTo, fieldRunnerDist(f, mv, now));
 }
-function drawMiniPlayer(x, y, uniform, capColor, label, heroRing, running, now){
+function drawMiniPlayer(x, y, uniform, capColor, label, heroRing, running, now, throwing){
   var bob = running ? Math.abs(Math.sin(now/95 + x))*4 : 0;
   ctx.fillStyle = "rgba(0,0,0,.25)";
   ctx.beginPath(); ctx.ellipse(x, y+24, 21, 6, 0, 0, Math.PI*2); ctx.fill();
   var isUs = uniform === "#1d6fb8";
   var hue = isUs ? 0 : oppHue();
-  var idx = running ? 6 : 4;
+  var idx = throwing ? 5 : running ? 6 : 4;
   if (!drawSprite(idx, x, y+26-bob, 92, hue, false)){
     circle(x, y-10-bob, 22, uniform);
   }
@@ -2870,7 +2870,7 @@ function drawFieldView(now){
   }).sort(function(a,b){ return a.y-b.y; });
   sorted.forEach(function(s){
     var running = flightT < 1 && Math.hypot(s.fl.target.x-s.fl.home.x, s.fl.target.y-s.fl.home.y) > 26;
-    drawMiniPlayer(s.x, s.y, fieldUniform, fieldCap, s.fl.label, false, running, now);
+    drawMiniPlayer(s.x, s.y, fieldUniform, fieldCap, s.fl.label, false, running, now, s.fl===f.chaser && f.stage==="throw");
     if (s.fl === f.chaser && f.stage !== "flight"){
       circle(s.x+22, s.y-30, 9, "#8a5a2b");                            // 手套
     }
@@ -4245,5 +4245,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.1</div></body>
+<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.2</div></body>
 </html>
