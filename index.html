@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.1.3 -->
+<!-- Version 1.1.4 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -2537,7 +2537,7 @@ function resolveFieldDecision(choice, reactionOverride){
     if (choice.type === "send" && cand){
       if (f.kind === "grounder"){
         throwTarget = 0;
-        var tThrowG = throwTimeSec(f.spot, 0, 0.4);
+        var tThrowG = throwTimeSec(f.spot, 0, 0.22);
         var tRunG = fieldRunnerRemainingSec(f, cand, 0, false);
         if (tRunG < tThrowG){ cand.isOut = false; cand.finalTo = 0; f.hitCredited = true; f.basesHit = 1;
           verdict = "SAFE！安全上壘"; banner = "你按下「衝！」，打者全力衝刺，趕在傳球之前安全跑上一壘，內野安打！"; }
@@ -2860,9 +2860,12 @@ function drawFieldView(now){
   var sorted = f.fielders.map(function(fl){
     var e = easeT;
     if (fl === f.chaser && f.outcome.bases >= 1){
-      /* 安打：球先落地彈跳，野手晚一步才趕到撿球，不會看起來像接殺 */
-      var ct = clamp((now-f.at)/(f.flightDur*1.22), 0, 1);
-      e = 1-Math.pow(1-ct,2);
+      /* 安打：球從野手旁邊穿過去，野手明顯晚一步追到撿球，
+         不能看起來像已經接住了跑者還上壘 */
+      var ct = clamp((now-f.at)/(f.flightDur*1.7), 0, 1);
+      e = (1-Math.pow(1-ct,2)) * 0.86;
+      if (f.secureAt && now > f.secureAt)
+        e = Math.min(1, e + clamp((now-f.secureAt)/500,0,1)*0.14);
     }
     var x = fl.home.x + (fl.target.x-fl.home.x)*e;
     var y = fl.home.y + (fl.target.y-fl.home.y)*e;
@@ -4254,5 +4257,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.3</div></body>
+<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.4</div></body>
 </html>
