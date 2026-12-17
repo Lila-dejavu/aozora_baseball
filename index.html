@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.1.4 -->
+<!-- Version 1.1.5 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -2481,11 +2481,8 @@ function resolveFieldDecision(choice, reactionOverride){
       if (f.kind === "grounder"){
         var forceRunner = f.moves.filter(function(mv){ return mv.from===0 && !mv.batterOut; })[0];
         if (base === 0){
-          var tThrow = throwTimeSec(f.spot, 0, reaction);
-          var tRun = fieldRunnerRemainingSec(f, cand, 0, false);
-          if (tThrow < tRun){ verdict = "OUT！刺殺出局"; banner = "傳球比打者快一步，你在一壘把他刺殺出局了！"; }
-          else { cand.isOut = false; cand.finalTo = 0; f.hitCredited = true; f.basesHit = 1;
-                 verdict = "SAFE！安全上壘"; banner = "你傳球太慢了，打者已經安全跑上一壘，變成內野安打。"; }
+          /* 內野手先接到球、打者還沒到一壘，就是出局，不比速度 */
+          verdict = "OUT！刺殺出局"; banner = FIELDER_NAMES[f.chaser.id] + "接到球傳一壘，打者還沒跑到，刺殺出局！";
         } else if (base === 1 && forceRunner && M.outs < 2){
           var tThrow2 = throwTimeSec(f.spot, 1, reaction);
           var tRun2 = fieldRunnerRemainingSec(f, forceRunner, 1, false);
@@ -2537,11 +2534,8 @@ function resolveFieldDecision(choice, reactionOverride){
     if (choice.type === "send" && cand){
       if (f.kind === "grounder"){
         throwTarget = 0;
-        var tThrowG = throwTimeSec(f.spot, 0, 0.22);
-        var tRunG = fieldRunnerRemainingSec(f, cand, 0, false);
-        if (tRunG < tThrowG){ cand.isOut = false; cand.finalTo = 0; f.hitCredited = true; f.basesHit = 1;
-          verdict = "SAFE！安全上壘"; banner = "你按下「衝！」，打者全力衝刺，趕在傳球之前安全跑上一壘，內野安打！"; }
-        else { verdict = "OUT！刺殺出局"; banner = "你按下「衝！」，打者全力衝一壘，還是被傳球刺殺出局了。"; }
+        /* 球已經被內野手接住，打者還沒到一壘，就是出局，不比速度 */
+        verdict = "OUT！刺殺出局"; banner = FIELDER_NAMES[f.chaser.id] + "已經接到球傳一壘，打者還沒跑到，刺殺出局。";
       } else if (f.kind === "fly"){
         var tagTo = Math.min(3, cand.from + 1);                      // 觸壘衝下一個壘
         throwTarget = tagTo;
@@ -4257,5 +4251,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.4</div></body>
+<div style="text-align:center;font-size:12px;opacity:.6;padding:8px">Version 1.1.5</div></body>
 </html>
