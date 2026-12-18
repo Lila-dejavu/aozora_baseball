@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.6.1 -->
+<!-- Version 1.6.2 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -2196,40 +2196,118 @@ function oppHue(){ return SCHOOL_HUE[((M&&M.oppIdx)||0)+1] || 150; }
    膚色與球棒（色相約 30）不動，避免整張 hue-rotate 把皮膚染粉紅。
    預先渲染每種色相的 sprite sheet 快取，繪製時不使用 ctx.filter。 */
 var TINTED_SHEETS = {};
-function tintedSheet(hue){
-  hue = hue || 0;
-  if (TINTED_SHEETS[hue]) return TINTED_SHEETS[hue];
+var SOLID_BASE = null;
+/* 徹底實心化（只做一次，九校共用底圖）：
+   原圖球衣大面積低 alpha 甚至近乎透明的洞（RGB 還是黑/灰），
+   只拉滿 alpha 會透背景或變髒色。每格 128x128 做 flood fill：
+   從邊界連通的 alpha<128 區＝真背景保留透明（只留鄰接輪廓的 1px 抗鋸齒）；
+   其餘輪廓內部一律 alpha=255，顏色不可靠（alpha<200）的像素用鄰近
+   可靠像素擴散取色（BFS 最近來源＋Laplace 平滑），球衣填成乾淨淺灰、
+   膚色填膚色，不直接拉滿原半透明髒色。 */
+function solidBaseSheet(){
+  if (SOLID_BASE) return SOLID_BASE;
   var c = document.createElement("canvas");
   c.width = SPRITE_SHEET.naturalWidth; c.height = SPRITE_SHEET.naturalHeight;
   var g = c.getContext("2d");
   g.drawImage(SPRITE_SHEET, 0, 0);
   var img = g.getImageData(0, 0, c.width, c.height), d = img.data;
-  var W = c.width, H = c.height, np = W*H, i, x, y;
-  /* 原圖內部大量半透明（球衣平均 alpha 約 242、內部約 9,500 px alpha<255），
-     疊在土色/草地上就透出背景色。預渲染實心化：alpha>=128 拉滿 255；
-     被實心像素包圍的半透明內部像素（3 輪、4 鄰居至少 2 個實心）也拉滿，
-     只保留最外圈抗鋸齒邊緣。青空（hue=0）同樣走這條，不再直用原圖。 */
-  var solid = new Uint8Array(np);
-  for (i = 0; i < np; i++) solid[i] = d[i*4+3] >= 128 ? 1 : 0;
-  for (var pass = 0; pass < 3; pass++){
-    var grown = new Uint8Array(solid);
-    for (y = 0; y < H; y++) for (x = 0; x < W; x++){
-      i = y*W + x;
-      if (solid[i] || d[i*4+3] < 10) continue;
-      var nb = 0;
-      if (x > 0 && solid[i-1]) nb++;
-      if (x < W-1 && solid[i+1]) nb++;
-      if (y > 0 && solid[i-W]) nb++;
-      if (y < H-1 && solid[i+W]) nb++;
-      if (nb >= 2) grown[i] = 1;
+  var W = c.width, H = c.height;
+  var CS = 128, cols = Math.floor(W/CS), rows = Math.floor(H/CS);
+  for (var cell = 0; cell < cols*rows; cell++){
+    var ox = (cell%cols)*CS, oy = Math.floor(cell/cols)*CS;
+    var bg = new Uint8Array(CS*CS), queue = [], qi = 0, x, y, i, o;
+    function alphaAt(x, y){ return d[((oy+y)*W + (ox+x))*4 + 3]; }
+    for (i = 0; i < CS; i++){
+      var seeds = [[i,0],[i,CS-1],[0,i],[CS-1,i]];
+      for (var s = 0; s < 4; s++){
+        x = seeds[s][0]; y = seeds[s][1];
+        if (!bg[y*CS+x] && alphaAt(x,y) < 128){ bg[y*CS+x] = 1; queue.push(x, y); }
+      }
     }
-    solid = grown;
+    while (qi < queue.length){
+      x = queue[qi++]; y = queue[qi++];
+      var nb4 = [[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
+      for (var n = 0; n < 4; n++){
+        var nx = nb4[n][0], ny = nb4[n][1];
+        if (nx < 0 || ny < 0 || nx >= CS || ny >= CS) continue;
+        if (!bg[ny*CS+nx] && alphaAt(nx,ny) < 128){ bg[ny*CS+nx] = 1; queue.push(nx, ny); }
+      }
+    }
+    /* 輪廓內部：alpha>=200 顏色可靠當取色來源，其餘待擴散填色 */
+    var known = new Uint8Array(CS*CS), fillList = [];
+    queue = []; qi = 0;
+    for (y = 0; y < CS; y++) for (x = 0; x < CS; x++){
+      i = y*CS + x;
+      if (bg[i]) continue;
+      if (alphaAt(x,y) >= 200){ known[i] = 1; queue.push(x, y); }
+      else fillList.push(i);
+    }
+    while (qi < queue.length){
+      x = queue[qi++]; y = queue[qi++];
+      o = ((oy+y)*W + (ox+x))*4;
+      var nb4b = [[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
+      for (var n2 = 0; n2 < 4; n2++){
+        var mx2 = nb4b[n2][0], my2 = nb4b[n2][1];
+        if (mx2 < 0 || my2 < 0 || mx2 >= CS || my2 >= CS) continue;
+        i = my2*CS + mx2;
+        if (bg[i] || known[i]) continue;
+        known[i] = 1;
+        var oo = ((oy+my2)*W + (ox+mx2))*4;
+        d[oo] = d[o]; d[oo+1] = d[o+1]; d[oo+2] = d[o+2];
+        queue.push(mx2, my2);
+      }
+    }
+    /* Laplace 平滑擴散區，消除最近來源的色塊接縫 */
+    var tmp = new Float32Array(CS*CS*3);
+    for (var pass = 0; pass < 60; pass++){
+      for (var f = 0; f < fillList.length; f++){
+        i = fillList[f]; x = i%CS; y = Math.floor(i/CS);
+        o = ((oy+y)*W + (ox+x))*4;
+        var sr = 0, sg = 0, sb = 0, cnt = 0;
+        var nb4c = [[x+1,y],[x-1,y],[x,y+1],[x,y-1]];
+        for (var n3 = 0; n3 < 4; n3++){
+          var px3 = nb4c[n3][0], py3 = nb4c[n3][1];
+          if (px3 < 0 || py3 < 0 || px3 >= CS || py3 >= CS || bg[py3*CS+px3]){
+            sr += d[o]; sg += d[o+1]; sb += d[o+2]; cnt++; continue;
+          }
+          var po = ((oy+py3)*W + (ox+px3))*4;
+          sr += d[po]; sg += d[po+1]; sb += d[po+2]; cnt++;
+        }
+        tmp[i*3] = sr/cnt; tmp[i*3+1] = sg/cnt; tmp[i*3+2] = sb/cnt;
+      }
+      for (var f2 = 0; f2 < fillList.length; f2++){
+        i = fillList[f2]; x = i%CS; y = Math.floor(i/CS);
+        o = ((oy+y)*W + (ox+x))*4;
+        d[o] = tmp[i*3]; d[o+1] = tmp[i*3+1]; d[o+2] = tmp[i*3+2];
+      }
+    }
+    /* 寫回 alpha：內部全 255；背景只留鄰接內部的 1px 抗鋸齒 */
+    for (y = 0; y < CS; y++) for (x = 0; x < CS; x++){
+      i = y*CS + x;
+      o = ((oy+y)*W + (ox+x))*4;
+      if (!bg[i]){ d[o+3] = 255; continue; }
+      var adj = (x > 0 && !bg[i-1]) || (x < CS-1 && !bg[i+1]) ||
+                (y > 0 && !bg[i-CS]) || (y < CS-1 && !bg[i+CS]);
+      if (!adj || d[o+3] < 10) d[o+3] = 0;
+    }
   }
-  for (i = 0; i < np; i++){
+  g.putImageData(img, 0, 0);
+  SOLID_BASE = c;
+  return c;
+}
+function tintedSheet(hue){
+  hue = hue || 0;
+  if (TINTED_SHEETS[hue]) return TINTED_SHEETS[hue];
+  var base = solidBaseSheet();
+  var c = document.createElement("canvas");
+  c.width = base.width; c.height = base.height;
+  var g = c.getContext("2d");
+  g.drawImage(base, 0, 0);
+  var img = g.getImageData(0, 0, c.width, c.height), d = img.data;
+  var np = c.width*c.height;
+  for (var i = 0; i < np; i++){
     var o = i*4;
     if (d[o+3] < 10) continue;
-    var wasEdge = d[o+3] < 128;
-    if (solid[i]) d[o+3] = 255;
     var r = d[o]/255, gg = d[o+1]/255, b = d[o+2]/255;
     var mx = Math.max(r,gg,b), mn = Math.min(r,gg,b), df = mx-mn;
     var h = -1, sat = mx === 0 ? 0 : df/mx;
@@ -2254,9 +2332,6 @@ function tintedSheet(hue){
       else if (nh < 300){ rr=xx; g2=0; bb=cc; } else { rr=cc; g2=0; bb=xx; }
       d[o] = (rr+m)*255; d[o+1] = (g2+m)*255; d[o+2] = (bb+m)*255;
     }
-    /* 描邊加深：原半透明邊緣像素與深色描邊壓暗，跟土色背景分離 */
-    if (wasEdge && solid[i]){ d[o] *= 0.55; d[o+1] *= 0.55; d[o+2] *= 0.55; }
-    else if (mx < 0.35){ d[o] *= 0.8; d[o+1] *= 0.8; d[o+2] *= 0.8; }
   }
   g.putImageData(img, 0, 0);
   TINTED_SHEETS[hue] = c;
@@ -2321,9 +2396,17 @@ function drawBatter(now){
 }
 
 function drawBallShape(x,y,r,rot){
-  ctx.save(); ctx.translate(x,y); ctx.rotate(rot||0);
+  /* 球永遠畫在人物上層（見 drawScene/drawFieldView 順序），
+     再加白暈＋深色描邊＋陰影，疊在實心球衣/土色上都醒目不被吃掉 */
+  ctx.save(); ctx.translate(x,y);
+  circle(0,0,r+Math.max(2,r*0.16),"rgba(255,255,255,.55)");
+  ctx.shadowColor = "rgba(0,0,0,.5)";
+  ctx.shadowBlur = Math.max(3,r*0.35);
+  ctx.shadowOffsetY = Math.max(1.5,r*0.12);
   circle(0,0,r,"#ffffff");
-  ctx.strokeStyle = "#c9b48a"; ctx.lineWidth = Math.max(1.2,r*0.09);
+  ctx.shadowColor = "transparent"; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.rotate(rot||0);
+  ctx.strokeStyle = "#5b4632"; ctx.lineWidth = Math.max(1.6,r*0.13);
   ctx.beginPath(); ctx.arc(0,0,r-1,0,Math.PI*2); ctx.stroke();
   ctx.strokeStyle = "#d93a2b"; ctx.lineWidth = Math.max(1.4,r*0.13);
   ctx.setLineDash([r*0.32,r*0.26]);
@@ -2362,7 +2445,7 @@ function drawZoneAndCursor(now){
       ? swingOverlap(cursor, M.pitch, now) : null;
     var dim = ov && !ov.hittable;
     /* 好球帶框：只畫細線邊框＋四個角，半透明、無填色，不遮球和游標
-       （球在 drawBallAndEffects 之後畫，永遠在框上層）。
+       （繪製順序：背景→人物→球→游標/好球帶框，球在人物上層）。
        球進可擊球區時框微微亮起，當作可以打了的提示。 */
     var zx0 = ZONE_CX-ZONE_SX, zy0 = ZONE_CY-ZONE_SY;
     var zw = ZONE_SX*2, zh = ZONE_SY*2, zc = 26;
@@ -3945,8 +4028,8 @@ function drawScene(now){
   if (M){
     drawPitcher(now);
     drawBatter(now);
-    drawZoneAndCursor(now);   /* 好球帶框/游標畫在打者上層，不被身體蓋住 */
-    drawBallAndEffects(now);
+    drawBallAndEffects(now);  /* 球在人物上層：投球/擊球飛行都不被投手打者遮住 */
+    drawZoneAndCursor(now);   /* 最後好球帶框/游標（半透明細線+淡填色，不遮球） */
     updateMiniRunners(now);
   }
 }
@@ -5323,5 +5406,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.1</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.2</div></body>
 </html>
