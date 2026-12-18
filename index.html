@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.7.1 -->
+<!-- Version 1.7.2 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -2644,9 +2644,18 @@ function drawPitcher(now){
   if (M.phase === "pitching" && M.pitch) throwing = clamp((now-M.pitch.start)/220, 0, 1);
   ctx.fillStyle = "rgba(0,0,0,.22)";
   ctx.beginPath(); ctx.ellipse(360,LAY.pitcherY-4,52,10,0,0,Math.PI*2); ctx.fill();
-  var idx = throwing > 0.15 ? 3 : 2;
-  var bob = Math.sin(Math.min(windup,1)*Math.PI)*6;
-  if (!drawSprite(idx, 360, LAY.pitcherY-bob, LAY.pitcherSize, hue, false)){
+  var idx = throwing > 0.08 ? 3 : 2;
+  var bob = Math.sin(Math.min(windup,1)*Math.PI)*16;
+  var pRot = 0, pX = 360, pY = LAY.pitcherY - bob;
+  if (M.phase === "windup" || M.phase === "release"){ /* 抬腿扭身、手臂往後拉 */
+    var wk = easeOutCubic(clamp(windup,0,1));
+    pRot = 0.20*wk; pX = 360 + 14*wk;
+  }
+  if (M.phase === "pitching"){ /* 往前甩出＋跟隨收尾，身體大幅前傾扭轉 */
+    var tk = easeOutCubic(clamp(throwing,0,1));
+    pRot = 0.20 - 0.52*tk; pX = 374 - 30*tk; pY = LAY.pitcherY + 20*tk;
+  }
+  if (!drawSprite(idx, pX, pY, LAY.pitcherSize, hue, false, 1, pRot)){
     circle(360,LAY.pitcherY-76,40,"#1d6fb8");
   }
   var nearTop = M.phase === "release" && Math.abs(now-M.releaseStart-RELEASE_IDEAL) <= releasePerfectWindow(M.level);
@@ -2661,8 +2670,8 @@ function drawPitcher(now){
    球棒在 CONTACT_MS 那一刻掃到接觸點/游標，脆響、頓幀、火花都對齊那一刻；
    判定（重疊）完全不變，純演出。自動模式走同一條 playerSwing，一併套用。
    ================================================================ */
-var SWING_DUR = 460;          /* 整個揮棒動作（含收棒） */
-var SWING_CONTACT_MS = 118;   /* 球棒掃到接觸點的時刻 */
+var SWING_DUR = 640;          /* 整個揮棒動作（含收棒） */
+var SWING_CONTACT_MS = 150;   /* 球棒掃到接觸點的時刻 */
 function startSwingFx(kind, power, contact, quality){
   M.swingAnim = performance.now();
   M.swingDur = SWING_DUR;
@@ -2678,22 +2687,22 @@ function swingPose(t){
   var contactT = SWING_CONTACT_MS / SWING_DUR;   // ≈0.257
   if (t < 0.10){            /* 預備蓄力：重心後移、球棒再往後拉 */
     var k = easeOutCubic(t/0.10);
-    return {x:12*k, y:-7*k, rot:0.045*k, idx:0, bat:-0.85-0.38*k, whip:0};
+    return {x:20*k, y:-10*k, rot:0.14*k, idx:0, bat:-0.85-0.38*k, whip:0};
   }
   if (t < contactT){        /* 踏步＋扭腰啟動 → 加速揮出（easeIn：越揮越快） */
     var k2 = (t-0.10)/(contactT-0.10);
     var acc = easeInCubic(k2);
-    return {x:12-40*easeOutCubic(k2), y:-7+11*k2, rot:0.045-0.115*acc,
-            idx:k2 > 0.55 ? 1 : 0, bat:-1.23-1.32*acc, whip:acc};
+    return {x:20-84*easeOutCubic(k2), y:-10+16*k2, rot:0.14-0.46*acc,
+            idx:k2 > 0.22 ? 1 : 0, bat:-1.23-1.32*acc, whip:acc};
   }
   if (t < 0.55){            /* 跟隨收棒：球棒繼續繞、身體轉完，減速 */
     var k3 = easeOutCubic((t-contactT)/(0.55-contactT));
-    return {x:-28-8*k3, y:4-6*k3, rot:-0.07-0.05*k3, idx:1,
+    return {x:-64-14*k3, y:6-10*k3, rot:-0.32-0.10*k3, idx:1,
             bat:-2.55-1.0*k3, whip:1-k3*0.6};
   }
   /* 收勢回正：慢慢站回預備姿勢 */
   var k4 = easeOutCubic(clamp((t-0.55)/0.45,0,1));
-  return {x:-36+36*k4, y:-2+2*k4, rot:-0.12+0.12*k4, idx:k4 > 0.55 ? 0 : 1,
+  return {x:-78+78*k4, y:-4+4*k4, rot:-0.42+0.42*k4, idx:k4 > 0.82 ? 0 : 1,
           bat:-3.55+2.7*k4, whip:0};
 }
 function drawBatter(now){
@@ -2748,6 +2757,18 @@ function drawBatter(now){
   /* 打者右下前景、等比不變形（扭腰是整體旋轉）；好球帶框畫在其上層 */
   if (!drawSprite(pose.idx, bx, by, LAY.batterSize, hue, false, 1, pose.rot)){
     circle(LAY.batterX,VIEW_H-240,82,"#1d6fb8");
+  }
+  if (swinging){ /* 獨立球棒：角度隨揮棒大幅旋轉，一眼看得出揮棒（球仍在更上層） */
+    var hx = bx - LAY.batterSize*0.20, hy = by - LAY.batterSize*0.56;
+    var bl = LAY.batterSize*0.54, ba = pose.bat;
+    ctx.save(); ctx.lineCap = "round";
+    ctx.strokeStyle = "#6b4423"; ctx.lineWidth = 17;
+    ctx.beginPath(); ctx.moveTo(hx,hy);
+    ctx.lineTo(hx+Math.cos(ba)*bl, hy+Math.sin(ba)*bl); ctx.stroke();
+    ctx.strokeStyle = "#e8b06a"; ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.moveTo(hx,hy);
+    ctx.lineTo(hx+Math.cos(ba)*bl, hy+Math.sin(ba)*bl); ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -5947,5 +5968,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.7.1</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.7.2</div></body>
 </html>
