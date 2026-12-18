@@ -6,10 +6,10 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.5.1 -->
+<!-- Version 1.5.2 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{
   --bg:#0c1e33; --bg2:#122a45; --panel:#ffffff; --panel2:#eef4fb;
@@ -472,6 +472,10 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
 .confirm-btns button{border:none;border-radius:14px;padding:14px 10px;font-size:16.5px;font-weight:900;min-height:52px}
 .confirm-cancel{background:var(--panel2);color:var(--ink);border:2px solid var(--line)}
 .confirm-ok{background:var(--red);color:#fff}
+/* 1.5.2 防呆：隱藏的覆蓋層絕對不能吃掉主選單點擊 */
+.confirm-modal[hidden],.train-anim[hidden],.toast[hidden]{display:none!important;pointer-events:none!important}
+#scr-match:not(.on){display:none!important;pointer-events:none!important}
+#scr-menu .big-btn,#scr-menu .ghost-btn,#scr-menu .continue-btn{position:relative;z-index:5;pointer-events:auto}
 </style>
 </head>
 <body>
@@ -639,6 +643,62 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
 <script>
 
 "use strict";
+/* 防呆（1.5.2）：任何初始化錯誤都不能讓主選單按鈕死掉。
+   錯誤顯示在畫面下方小字，方便回報；主選單用事件委派在 script 最前面就綁好。 */
+function bbShowError(msg){
+  try{
+    var el = document.getElementById("bb-error");
+    if (!el){
+      el = document.createElement("div"); el.id = "bb-error";
+      el.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:999;background:#7a1410;color:#fff;"+
+        "font-size:12px;font-weight:700;line-height:1.5;padding:8px 10px;border-radius:10px;word-break:break-all";
+      (document.body || document.documentElement).appendChild(el);
+    }
+    el.textContent = "⚠️ 發生錯誤（截圖回報即可）：" + msg;
+    el.style.display = "block";
+  }catch(e){}
+}
+window.addEventListener("error", function(e){
+  bbShowError((e.message || "未知錯誤") + (e.lineno ? "（第 " + e.lineno + " 行）" : ""));
+});
+function bbSafe(name, fn){
+  try{ return fn(); }catch(e){ bbShowError(name + "：" + (e && e.message || e)); }
+}
+/* 主選單事件委派：script 一開始就綁，後面任何初始化拋錯都不影響按鈕。
+   函式宣告會 hoist，點擊時才呼叫；同一事件只處理一次（防與下方直接綁定重複觸發）。 */
+document.addEventListener("click", function(e){
+  var t = e.target;
+  var btn = t && t.closest ? t.closest("#btn-new-season,#btn-continue,#btn-quick9,#btn-quick3,#btn-howto,#btn-reset-save") : null;
+  if (!btn || e.__bbHandled) return;
+  e.__bbHandled = true;
+  bbSafe("主選單", function(){ bbMenuAction(btn.id, btn); });
+});
+function bbMenuAction(id, btn){
+  if (id === "btn-new-season"){
+    bbSafe("音效", sndTap);
+    if (typeof G !== "undefined" && G && !G._temp){
+      gameConfirm("已有進行中的賽季存檔。開始新賽季會覆寫目前存檔、從第一年重新開始，確定嗎？",
+        "開始新賽季", function(){ bbSafe("開始新賽季", function(){ newSeason(false); }); });
+    } else {
+      newSeason(false);
+    }
+  } else if (id === "btn-continue"){
+    if (typeof G === "undefined" || !G) return;
+    bbSafe("音效", sndTap); renderClub(); show("scr-club");
+  } else if (id === "btn-quick9"){ bbSafe("音效", sndTap); startQuickMatch(9); }
+  else if (id === "btn-quick3"){ bbSafe("音效", sndTap); startQuickMatch(3); }
+  else if (id === "btn-howto"){
+    var h = document.getElementById("howto");
+    h.hidden = !h.hidden;
+    btn.textContent = h.hidden ? "玩法說明" : "收起說明";
+    if (!h.hidden) h.scrollIntoView({block:"start", behavior:"smooth"});
+  } else if (id === "btn-reset-save"){
+    gameConfirm("確定要刪除賽季存檔嗎？球員成長與進度都會消失，無法復原。", "刪除存檔", function(){
+      try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+      G = null; refreshContinueButton();
+    });
+  }
+}
 /* ================================================================
    青空高中棒球隊 — 目標甲子園冠軍
    全隊手動：1-9 棒輪流親手打、投手親手投每一球
@@ -659,9 +719,15 @@ function gameConfirm(msg, okLabel, onOk){
   confirmOnOk = onOk;
   $("confirm-msg").textContent = msg;
   $("confirm-ok").textContent = okLabel || "確定";
-  $("confirm-modal").hidden = false;
+  var m = $("confirm-modal");
+  if (m.parentNode !== document.body) document.body.appendChild(m);
+  m.hidden = false;
+  m.style.display = "flex";
 }
-function closeConfirm(){ $("confirm-modal").hidden = true; confirmOnOk = null; }
+function closeConfirm(){
+  var m = $("confirm-modal");
+  m.hidden = true; m.style.display = "none"; confirmOnOk = null;
+}
 $("confirm-ok").addEventListener("click", function(){
   var fn = confirmOnOk; closeConfirm(); if (fn) fn();
 });
@@ -690,13 +756,16 @@ function ac(){
         last = (last + 0.02*w) / 1.02;              // 帶一點粉紅噪聲質感
         d[i] = (w*0.55 + last*2.6) * 0.62;
       }
-    }catch(e){ return null; }
+    }catch(e){ audioCtx = null; masterGain = null; noiseBuf = null; return null; }
   }
   if (audioCtx.state === "suspended") audioCtx.resume();
   return audioCtx;
 }
 /* 一層噪聲：o = {dur, type, freq, freqEnd, q, gain, attack, delay, rate} */
 function noiseLayer(o){
+  try{ noiseLayerInner(o); }catch(e){}
+}
+function noiseLayerInner(o){
   if (!soundOn) return;
   var ctx = ac(); if (!ctx) return;
   var t0 = ctx.currentTime + (o.delay||0);
@@ -1831,7 +1900,7 @@ function updateLayout(){
     FIELDER_DEFS.forEach(function(d){ if (pos[d.id]){ d.x = pos[d.id][0]; d.y = pos[d.id][1]; } });
   }
 }
-updateLayout();
+bbSafe("版面初始化", updateLayout);
 var fieldRectCache = "";
 function resizeField(){
   var wrap = canvas.parentElement;
@@ -2078,7 +2147,7 @@ function prerenderBackground(){
   drawBackground();
   ctx = mainCtx;
 }
-prerenderBackground();
+bbSafe("背景預渲染", prerenderBackground);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(prerenderBackground);
 
 
@@ -2541,7 +2610,7 @@ var FIELDER_DEFS = [
   {id:"CF", label:"中", x:360, y:310},
   {id:"RF", label:"右", x:592, y:370}
 ];
-updateLayout();   // FIELD_BASES/FIELDER_DEFS 就緒後套用目前畫布高度的錨點
+bbSafe("守備版面初始化", updateLayout);   // FIELD_BASES/FIELDER_DEFS 就緒後套用目前畫布高度的錨點
 var fieldTipShown = false, fieldHintDone = false;
 var FIELDER_NAMES = {P:"投手",C:"捕手","1B":"一壘手","2B":"二壘手",SS:"游擊手","3B":"三壘手",
                      LF:"左外野手",CF:"中外野手",RF:"右外野手"};
@@ -3581,7 +3650,7 @@ function loop(now){
   if ($("scr-match").classList.contains("on") && M) drawScene(now);
   requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+bbSafe("繪製迴圈", function(){ requestAnimationFrame(loop); });
 
 
 
@@ -4946,37 +5015,9 @@ $("pitcher-info").innerHTML =
   if (changeBtn) changeBtn.hidden = !( !isBatting() && !M.over && M.phase === "ready" );
 }
 
-/* ---------------- 主選單事件 ---------------- */
-$("btn-continue").addEventListener("click", function(){
-  if (!G) return;
-  sndTap(); renderClub(); show("scr-club");
-});
-$("btn-new-season").addEventListener("click", function(){
-  sndTap();
-  if (G && !G._temp){
-    gameConfirm("已有進行中的賽季存檔。開始新賽季會覆寫目前存檔、從第一年重新開始，確定嗎？",
-      "開始新賽季", function(){ newSeason(false); });
-    return;
-  }
-  newSeason(false);
-});
-$("btn-quick9").addEventListener("click", function(){ sndTap(); startQuickMatch(9); });
-$("btn-quick3").addEventListener("click", function(){ sndTap(); startQuickMatch(3); });
-$("btn-howto").addEventListener("click", function(){
-  var h = $("howto");
-  h.hidden = !h.hidden;
-  this.textContent = h.hidden ? "玩法說明" : "收起說明";
-  if (!h.hidden) h.scrollIntoView({block:"start", behavior:"smooth"});
-});
-$("btn-reset-save").addEventListener("click", function(){
-  gameConfirm("確定要刪除賽季存檔嗎？球員成長與進度都會消失，無法復原。", "刪除存檔", function(){
-    try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
-    G = null;
-    refreshContinueButton();
-  });
-});
-loadSave();
+/* 主選單事件：已在 script 最前面用事件委派綁定（bbMenuAction），這裡不重複綁。 */
+bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.5.1</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.5.2</div></body>
 </html>
