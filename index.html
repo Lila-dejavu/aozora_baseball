@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.7.0 -->
+<!-- Version 1.7.1 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -1012,7 +1012,7 @@ function readyNextPitch(){
   if (!M || M.over) return;
   M.phase = "ready"; M.pitch = null; M.resolved = false;
   M.batted = null; M.field = null; M.gloveAt = null; M.runnerMoves = null;
-  M.contactFx = null; M.gloveBall = null;
+  M.contactFx = null; M.gloveBall = null; M.swingFx = null; M.swingAnim = 0;
   updateHUD(); renderControls();
 }
 
@@ -1069,7 +1069,7 @@ function startCpuWindup(){
   M.phase = "windup";
   M.pitcherAnim = performance.now();
   M.swingAnim = 0; M.batted = null; M.field = null; M.gloveAt = null; M.runnerMoves = null;
-  M.contactFx = null; M.gloveBall = null;
+  M.contactFx = null; M.gloveBall = null; M.swingFx = null; M.swingAnim = 0;
   renderControls();
   if (M.windupTimer) clearTimeout(M.windupTimer);
   M.windupTimer = later(function(){
@@ -1239,8 +1239,7 @@ function hitDirection(ov){
 }
 function playerSwing(){
   if (!M || M.over || !isBatting() || M.stage !== "heroBat") return;
-  M.swingAnim = performance.now();
-  M.swingDur = 290;
+  startSwingFx("practice", powerSwing, null, 0);
   M.swingCursor = {x:cursor.x, y:cursor.y};
   sndSwing(powerSwing);
   if (M.phase !== "pitching" || M.resolved) return;   // 球還沒來：練習揮棒，不罰
@@ -1252,6 +1251,7 @@ function playerSwing(){
   var off = offsetDescription(ov);
   M.lastPitchInfo = PITCH_TYPES[pitch.type].name + " " + pitch.kmh + " km/h";
   if (judged.kind === "tooEarly"){
+    if (M.swingFx) M.swingFx.kind = "whiff";
     showStamp("球還沒到！", "#d93a2b");
     M.gloveAt = {x:pitch.tx, y:pitch.ty, at:performance.now()};
     setBanner("球還沒到，揮太早了！球還太小、還沒進可擊球區。" +
@@ -1261,6 +1261,9 @@ function playerSwing(){
     return;
   }
   if (judged.kind === "whiff"){
+    if (M.swingFx){ M.swingFx.kind = "whiff";
+      var bp = pitchBallPos(pitch, clamp((performance.now()-pitch.start)/pitch.duration,0,1));
+      M.swingFx.contact = {x:bp.x, y:bp.y}; }
     showStamp("揮空：只碰到 " + ov.pct + "%", "#d93a2b");
     M.gloveAt = {x:pitch.tx, y:pitch.ty, at:performance.now()};
     setBanner("你揮棒落空了：游標只碰到球的 " + ov.pct + "%，" + off + "。" +
@@ -1272,10 +1275,11 @@ function playerSwing(){
     return;
   }
   if (judged.kind === "foul"){
-    M.swingDur = 190;
-    startContactFx(ov.ballX, ov.ballY, 0.35, "foul");
-    later(sndFoulTick, 60);
-    later(function(){ showStamp("界外：碰到 " + ov.pct + "%", "#b57f0a"); }, 70);
+    if (M.swingFx){ M.swingFx.kind = "foul"; M.swingFx.quality = 0.35;
+      M.swingFx.contact = {x:ov.ballX, y:ov.ballY}; }
+    startContactFx(ov.ballX, ov.ballY, 0.35, "foul", SWING_CONTACT_MS, powerSwing);
+    later(sndFoulTick, SWING_CONTACT_MS);
+    later(function(){ showStamp("界外：碰到 " + ov.pct + "%", "#b57f0a"); }, SWING_CONTACT_MS + 30);
     startBattedAnim("foul", ov.dx >= 0 ? 1 : -1, pitch, {x:ov.ballX, y:ov.ballY});
     setBanner("你只擦到球皮：重疊 " + ov.pct + "%，" + off + "，球飛到界外了！" +
       "蓋住 50% 以上就能打出去。"+M.lastPitchInfo+"，纏鬥下去。", "");
@@ -1294,15 +1298,16 @@ function playerSwing(){
     (autoPlay && M.autoPlan && M.autoPlanPitch === pitch) ? M.autoPlan.scoreShift : 0);
   /* 擊中演出：球棒快速掃到游標、球在接觸點頓幀閃光，脆響同步，
      球再從接觸點直接飛出——不先掉到地面、不跳位 */
-  M.swingDur = 150;
-  startContactFx(ov.ballX, ov.ballY, quality, outcome.anim);
-  later(function(){ sndCrack(quality); }, 70);
-  if (outcome.bases >= 1) later(function(){ sndCheer(outcome.bases === 4, 0.45 + outcome.bases*0.18); }, 320);
+  if (M.swingFx){ M.swingFx.kind = "contact"; M.swingFx.quality = quality;
+    M.swingFx.contact = {x:ov.ballX, y:ov.ballY}; }
+  startContactFx(ov.ballX, ov.ballY, quality, outcome.anim, SWING_CONTACT_MS, powerSwing);
+  later(function(){ sndCrack(quality); }, SWING_CONTACT_MS);
+  if (outcome.bases >= 1) later(function(){ sndCheer(outcome.bases === 4, 0.45 + outcome.bases*0.18); }, 420);
   later(function(){
     /* 全壘打以外先不劇透結果，等守備/跑壘決定後才揭曉 */
     showStamp(outcome.bases === 4 ? outcome.label : "打出去！",
               outcome.bases >= 1 ? "#1e8a4c" : "#5a7189");
-  }, 90);
+  }, SWING_CONTACT_MS + 60);
   var note = "重疊 " + ov.pct + "%，打向" + hd.side + "的" + hd.flight;
   if (outcome.bases === 4)
     setBanner(b.name+"："+outcome.text+"（"+note+"）", "good");
@@ -1415,8 +1420,9 @@ function resolveCpuAtBat(){
     }
     return;
   }
-  M.swingAnim = performance.now();
-  M.swingDur = 200;
+  /* CPU 打者若已在投球飛行末段起揮（drawBallAndEffects），沿用那個動作不重啟 */
+  if (!M.swingAnim || performance.now() - M.swingAnim > SWING_DUR)
+    startSwingFx("practice", false, null, 0);
   M.swingCursor = {x:pitch.tx, y:pitch.ty};
   sndSwing(false);
   var edge = Math.max(Math.abs(pitch.tx), Math.abs(pitch.ty));
@@ -1434,6 +1440,7 @@ var whiffP = clamp(16 + pitchQuality*0.6 +
 (pitcher.abilities && pitcher.abilities.indexOf("strikeout")>=0 ? 7 : 0), 6, 68);
   var foulP = 25;
   if (roll < whiffP){
+    if (M.swingFx) M.swingFx.kind = "whiff";
     M.gloveAt = {x:pitch.tx, y:pitch.ty, at:performance.now()};
     showStamp("揮空！", "#1d6fb8");
     setBanner(b.name+" 揮棒落空了！你的"+M.lastPitchInfo+" 讓他完全跟不上！", "good");
@@ -1444,8 +1451,9 @@ var whiffP = clamp(16 + pitchQuality*0.6 +
   }
   if (roll < whiffP + foulP){
     var foulContact = pitchBallPos(pitch, 1);
-    startContactFx(foulContact.x, foulContact.y, 0.35, "foul");
-    sndFoulTick();
+    if (M.swingFx){ M.swingFx.kind = "foul"; M.swingFx.quality = 0.35; M.swingFx.contact = foulContact; }
+    startContactFx(foulContact.x, foulContact.y, 0.35, "foul", 40, false);
+    later(sndFoulTick, 40);
     showStamp("界外", "#b57f0a");
     startBattedAnim("foul", rnd(-1,1), pitch, foulContact);
     setBanner(b.name+" 勉強擦到，界外。"+M.lastPitchInfo, "");
@@ -1461,9 +1469,9 @@ var whiffP = clamp(16 + pitchQuality*0.6 +
   var outcome = contactOutcome(quality, b, false, cpuLaunch);
   var cpuDir = rnd(-0.7,0.7);
   var contact = pitchBallPos(pitch, 1);
-  M.swingDur = 160;
-  startContactFx(contact.x, contact.y, quality, outcome.anim);
-  sndCrack(quality);
+  if (M.swingFx){ M.swingFx.kind = "contact"; M.swingFx.quality = quality; M.swingFx.contact = contact; }
+  startContactFx(contact.x, contact.y, quality, outcome.anim, 40, false);
+  later(function(){ sndCrack(quality); }, 40);
   showStamp(outcome.bases === 4 ? outcome.label : "打出去！",
             outcome.bases>=1 ? "#d93a2b" : "#1d6fb8");
   if (outcome.bases === 4)
@@ -2252,8 +2260,10 @@ function showStamp(text, color){
 }
 /* 擊中瞬間的接觸感：球在接觸點頓幀（hit-stop）、閃光＋衝擊線，
    球棒掃到游標位置、脆響同步，球才從接觸點飛出 */
-function startContactFx(x, y, quality, kind){
-  M.contactFx = {x:x, y:y, at:performance.now(), quality:quality, kind:kind};
+function startContactFx(x, y, quality, kind, delayMs, power){
+  /* at＝球棒掃到接觸點的時刻：頓幀/火花/震屏都從那一刻算，不提早爆 */
+  M.contactFx = {x:x, y:y, at:performance.now() + (delayMs || 0),
+                 quality:quality, kind:kind, power:!!power};
 }
 /* 揮空/選球：球不消失，繼續飛進捕手手套；回傳球到手套還要幾 ms */
 function startGloveBall(pitch, soundNow){
@@ -2312,6 +2322,12 @@ function startBattedAnim(kind, dir, pitch, contact, flight){
   var from = contact || pitchBallPos(pitch, 1);
   M.batted = pitchViewFlight(kind, dir, from, flight);
   M.batted.at = performance.now();
+  /* hit-stop 頓幀：球棒掃到（SWING_CONTACT_MS）＋咬中程度，咬越正頓越久，
+     全壘打最久；界外小頓。頓完球以出棒速度噴出（drawBallAndEffects 的 easeOut） */
+  var q = (M.contactFx && M.contactFx.quality) || 0.4;
+  if (kind === "foul") M.batted.hold = SWING_CONTACT_MS + 45;
+  else if (kind === "hr") M.batted.hold = SWING_CONTACT_MS + 130;
+  else M.batted.hold = SWING_CONTACT_MS + 35 + q*85;
   M.gloveBall = null;
 }
 
@@ -2603,13 +2619,14 @@ function solidSheetURL(){
   catch(e){ return SPRITE_SHEET.src; }
   return SOLID_SHEET_URL;
 }
-function drawSprite(idx, cx, bottomY, size, hue, flip){
+function drawSprite(idx, cx, bottomY, size, hue, flip, alpha, rot){
   if (!SPRITE_SHEET.complete || !SPRITE_SHEET.naturalWidth) return false;
   ctx.save();
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = alpha == null ? 1 : alpha;
   ctx.globalCompositeOperation = "source-over";
   if ("filter" in ctx) ctx.filter = "none";
   ctx.translate(cx, bottomY);
+  if (rot) ctx.rotate(rot);   /* 扭腰：整體旋轉，等比不拉伸 */
   ctx.scale(flip?-1:1, 1);   /* 等比：只翻面，不拉伸 */
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(tintedSheet(hue), (idx%4)*128, Math.floor(idx/4)*128, 128, 128,
@@ -2638,25 +2655,111 @@ function drawPitcher(now){
     drawBallShape(408,LAY.pitcherY-150,8,now/90);
   }
 }
+
+/* ================================================================
+   揮棒動作（1.7.1 打擊感）：預備蓄力 → 踏步扭腰 → 加速揮出 → 跟隨收棒
+   球棒在 CONTACT_MS 那一刻掃到接觸點/游標，脆響、頓幀、火花都對齊那一刻；
+   判定（重疊）完全不變，純演出。自動模式走同一條 playerSwing，一併套用。
+   ================================================================ */
+var SWING_DUR = 460;          /* 整個揮棒動作（含收棒） */
+var SWING_CONTACT_MS = 118;   /* 球棒掃到接觸點的時刻 */
+function startSwingFx(kind, power, contact, quality){
+  M.swingAnim = performance.now();
+  M.swingDur = SWING_DUR;
+  M.swingFx = {at:M.swingAnim, kind:kind || "practice", power:!!power,
+               contact:contact || null, quality:quality || 0};
+}
+function easeOutCubic(t){ return 1-Math.pow(1-t,3); }
+function easeInCubic(t){ return t*t*t; }
+/* t=0..1（SWING_DUR 正規化）→ 姿勢：x 位移（負＝往投手踏步）、y 起伏、扭腰角度、
+   用哪張姿勢圖（0 預備 / 1 揮出）、球棒角度（弧度，-0.85 蓄力在後上方，
+   接觸約 -2.55 掃過好球帶，收棒 -3.55 繞到背後） */
+function swingPose(t){
+  var contactT = SWING_CONTACT_MS / SWING_DUR;   // ≈0.257
+  if (t < 0.10){            /* 預備蓄力：重心後移、球棒再往後拉 */
+    var k = easeOutCubic(t/0.10);
+    return {x:12*k, y:-7*k, rot:0.045*k, idx:0, bat:-0.85-0.38*k, whip:0};
+  }
+  if (t < contactT){        /* 踏步＋扭腰啟動 → 加速揮出（easeIn：越揮越快） */
+    var k2 = (t-0.10)/(contactT-0.10);
+    var acc = easeInCubic(k2);
+    return {x:12-40*easeOutCubic(k2), y:-7+11*k2, rot:0.045-0.115*acc,
+            idx:k2 > 0.55 ? 1 : 0, bat:-1.23-1.32*acc, whip:acc};
+  }
+  if (t < 0.55){            /* 跟隨收棒：球棒繼續繞、身體轉完，減速 */
+    var k3 = easeOutCubic((t-contactT)/(0.55-contactT));
+    return {x:-28-8*k3, y:4-6*k3, rot:-0.07-0.05*k3, idx:1,
+            bat:-2.55-1.0*k3, whip:1-k3*0.6};
+  }
+  /* 收勢回正：慢慢站回預備姿勢 */
+  var k4 = easeOutCubic(clamp((t-0.55)/0.45,0,1));
+  return {x:-36+36*k4, y:-2+2*k4, rot:-0.12+0.12*k4, idx:k4 > 0.55 ? 0 : 1,
+          bat:-3.55+2.7*k4, whip:0};
+}
 function drawBatter(now){
   var batting = isBatting();
   var hue = batting ? 0 : oppHue();
   var idle = Math.sin(now/480)*3;
-  var swingT = M.swingAnim ? clamp((now-M.swingAnim)/(M.swingDur || 290), 0, 1) : 1;
+  var swingT = M.swingAnim ? clamp((now-M.swingAnim)/(M.swingDur || SWING_DUR), 0, 1) : 1;
+  var swinging = swingT < 1;
+  var pose = swinging ? swingPose(swingT) : {x:0,y:0,rot:0,idx:0,bat:-0.85,whip:0};
   ctx.fillStyle = "rgba(0,0,0,.25)";
-  ctx.beginPath(); ctx.ellipse(LAY.batterX,VIEW_H-14,104,16,0,0,Math.PI*2); ctx.fill();
-  var idx = swingT < 1 ? 1 : 0;
-  var lunge = swingT < 1 ? Math.sin(swingT*Math.PI)*18 : 0;
-  /* 打者右下前景、等比不變形；好球帶框畫在其上層 */
-  if (!drawSprite(idx, LAY.batterX-lunge, LAY.batterBottom+idle*0.35, LAY.batterSize, hue, false)){
+  ctx.beginPath(); ctx.ellipse(LAY.batterX+pose.x*0.6,VIEW_H-14,104,16,0,0,Math.PI*2); ctx.fill();
+  var bx = LAY.batterX + pose.x;
+  var by = LAY.batterBottom + pose.y + (swinging ? 0 : idle*0.35);
+  /* 球棒軌跡殘影（畫在人物下層、球更上層，永遠不遮球）：
+     揮出加速段畫一串漸淡的棒身弧線＋扇形殘影，強振帶金紅色 */
+  if (swinging && pose.whip > 0.04){
+    var fx = M.swingFx || {};
+    var handX = bx - LAY.batterSize*0.24, handY = by - LAY.batterSize*0.55;
+    var batLen = LAY.batterSize*0.46;
+    ctx.save();
+    ctx.lineCap = "round";
+    for (var g=6; g>=1; g--){
+      var gt = clamp(swingT - g*0.016, 0, 1);
+      var gp = swingPose(gt);
+      if (gp.whip <= 0.02) continue;
+      var a = gp.bat;
+      ctx.strokeStyle = fx.power
+        ? "rgba(255,150,70,"+(0.30*(1-g/7)*pose.whip)+")"
+        : "rgba(255,240,210,"+(0.26*(1-g/7)*pose.whip)+")";
+      ctx.lineWidth = 13 - g*1.5;
+      ctx.beginPath();
+      ctx.moveTo(handX + Math.cos(a)*batLen*0.25, handY + Math.sin(a)*batLen*0.25);
+      ctx.lineTo(handX + Math.cos(a)*batLen, handY + Math.sin(a)*batLen);
+      ctx.stroke();
+    }
+    /* 扇形掃痕：從蓄力角掃到目前棒角 */
+    ctx.fillStyle = fx.power ? "rgba(255,170,80,.10)" : "rgba(255,255,255,.08)";
+    ctx.beginPath();
+    ctx.moveTo(handX, handY);
+    ctx.arc(handX, handY, batLen, pose.bat, -1.23, false);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+    /* 身體殘影：揮出段留兩張漸淡的揮棒姿勢 */
+    for (var s2=2; s2>=1; s2--){
+      var st = clamp(swingT - s2*0.045, 0, 1);
+      var sp = swingPose(st);
+      if (sp.idx !== 1) continue;
+      drawSprite(1, LAY.batterX+sp.x, LAY.batterBottom+sp.y, LAY.batterSize,
+                 hue, false, 0.16*(3-s2)/2, sp.rot);
+    }
+  }
+  /* 打者右下前景、等比不變形（扭腰是整體旋轉）；好球帶框畫在其上層 */
+  if (!drawSprite(pose.idx, bx, by, LAY.batterSize, hue, false, 1, pose.rot)){
     circle(LAY.batterX,VIEW_H-240,82,"#1d6fb8");
   }
 }
 
-function drawBallShape(x,y,r,rot){
+function drawBallShape(x,y,r,rot,squash,squashAng){
   /* 球永遠畫在人物上層（見 drawScene/drawFieldView 順序），
      再加白暈＋深色描邊＋陰影，疊在實心球衣/土色上都醒目不被吃掉 */
   ctx.save(); ctx.translate(x,y);
+  if (squash){ /* 接觸瞬間球被壓扁拉長（沿擊出方向），一瞬就回正 */
+    ctx.rotate(squashAng || 0);
+    ctx.scale(1+squash*0.45, 1-squash*0.38);
+    ctx.rotate(-(squashAng || 0));
+  }
   circle(0,0,r+Math.max(2,r*0.16),"rgba(255,255,255,.55)");
   ctx.shadowColor = "rgba(0,0,0,.5)";
   ctx.shadowBlur = Math.max(3,r*0.35);
@@ -2839,7 +2942,7 @@ function drawBallAndEffects(now){
       ctx.restore();
     }
     if (!isBatting() && M.pitch.cpuWillSwing && t > 0.9 && !M.swingAnim){
-      M.swingAnim = now;
+      startSwingFx("practice", false, null, 0);
       M.swingCursor = {x:M.pitch.tx, y:M.pitch.ty};
     }
     /* 球過本壘後保留一小段可擊寬容（球最大時），超過就選球結算 */
@@ -2864,7 +2967,9 @@ function drawBallAndEffects(now){
     var b = M.batted;
     var age = now - b.at;
     /* 頓幀：接觸後 hold 毫秒球停在接觸點，球棒掃到、閃光爆開，之後才飛出 */
-    var bt = clamp((age - b.hold)/(b.dur - b.hold), 0, 1);
+    var btRaw = clamp((age - b.hold)/(b.dur - b.hold), 0, 1);
+    /* 出棒速度：頓幀後球先噴出再減速（easeOut），不是等速飄走 */
+    var bt = b.kind === "foul" ? btRaw : 1-Math.pow(1-btRaw, 1.45);
     var pos = battedBallPos(b, bt);
     if (b.kind !== "foul"){
       ctx.fillStyle = "rgba(0,0,0,.2)";
@@ -2873,12 +2978,20 @@ function drawBallAndEffects(now){
       ctx.fill();
     }
     if (bt > 0){
-      for (var j=3;j>=1;j--){
-        var tp2 = battedBallPos(b, clamp(bt-j*0.045,0,1));
-        circle(tp2.x, tp2.y, Math.max(5,tp2.r*0.7), "rgba(255,255,255,.25)");
+      for (var j=4;j>=1;j--){
+        var tp2 = battedBallPos(b, clamp(bt-j*0.04,0,1));
+        circle(tp2.x, tp2.y, Math.max(5,tp2.r*0.72),
+               "rgba(255,255,255,"+(0.30-j*0.055)+")");
       }
     }
-    drawBallShape(pos.x, pos.y, Math.max(7,pos.r), now/60);
+    /* hit-stop 期間球壓扁：接觸後 70ms 內最扁，之後回彈 */
+    var squash = 0, squashAng = Math.atan2(b.to.y-b.from.y, b.to.x-b.from.x);
+    if (M.contactFx && age >= SWING_CONTACT_MS - 20){
+      var sqAge = now - M.contactFx.at;
+      if (sqAge >= 0 && sqAge < 90)
+        squash = Math.sin(sqAge/90*Math.PI) * (0.35 + (M.contactFx.quality||0.4)*0.65);
+    }
+    drawBallShape(pos.x, pos.y, Math.max(7,pos.r), now/60, squash, squashAng);
     if (bt >= 1 && b.kind === "hr"){
       for (var sp=0;sp<16;sp++){
         var ang = sp/16*Math.PI*2, dist = 34+((sp*37)%30);
@@ -2912,13 +3025,30 @@ function drawContactFx(now){
   ctx.strokeStyle = "rgba(255,216,115,.95)";
   ctx.lineWidth = 5*(1-k)+1.5;
   ctx.lineCap = "round";
-  for (var i=0;i<8;i++){
-    var a = i/8*Math.PI*2 + 0.4;
-    var r0 = (20+k*30)*big, r1 = (44+k*74)*big;
+  var lines = fx.kind === "foul" ? 5 : 10;
+  for (var i=0;i<lines;i++){
+    var a = i/lines*Math.PI*2 + 0.4;
+    var r0 = (20+k*30)*big, r1 = (52+k*92)*big;
     ctx.beginPath();
     ctx.moveTo(fx.x+Math.cos(a)*r0, fx.y+Math.sin(a)*r0);
     ctx.lineTo(fx.x+Math.cos(a)*r1, fx.y+Math.sin(a)*r1);
     ctx.stroke();
+  }
+  /* 火花粒子：接觸點噴出、帶一點重力下墜；界外小火花往後（畫面下方）噴 */
+  var sparks = fx.kind === "foul" ? 7 : Math.round(10 + fx.quality*16);
+  for (var sp2=0; sp2<sparks; sp2++){
+    var seed = Math.sin(sp2*127.1 + fx.x*0.13) * 43758.5453;
+    var frac = seed - Math.floor(seed);
+    var sa = fx.kind === "foul"
+      ? Math.PI/2 + (frac-0.5)*1.7
+      : frac*Math.PI*2;
+    var spd = (90 + frac*190) * big * (fx.kind === "foul" ? 0.55 : 1);
+    var sx = fx.x + Math.cos(sa)*spd*k*0.30;
+    var sy = fx.y + Math.sin(sa)*spd*k*0.30 + 130*k*k;
+    ctx.fillStyle = sp2%3===0 ? "rgba(255,255,255,.95)" : "rgba(255,196,64,.95)";
+    ctx.beginPath();
+    ctx.arc(sx, sy, Math.max(1.2,(3.4-frac*1.6)*(1-k)), 0, Math.PI*2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -3144,16 +3274,16 @@ function throwTimeSec(fromPos, baseIdx, reactionSec){
   return t + (reactionSec || 0);
 }
 function scheduleFieldPlay(outcome, batter, dir, pitch, noteLabel){
-  /* 接觸演出 220ms 後切全場守備視角；drawScene 也有 watchdog，
+  /* 接觸演出（揮棒收棒＋頓幀＋起飛）380ms 後切全場守備視角；drawScene 也有 watchdog，
      就算計時器被清掉，飛球出局/安打也一定切過去，不會停在本壘畫面 */
   M.pendingField = {outcome:outcome, batter:batter, dir:dir, pitch:pitch,
-                    note:noteLabel, at:performance.now() + 220};
+                    note:noteLabel, at:performance.now() + 380};
   later(function(){
     if (M && M.pendingField && !M.over && M.phase !== "field"){
       var pf = M.pendingField; M.pendingField = null;
       startFieldPlay(pf.outcome, pf.batter, pf.dir, pf.pitch, pf.note);
     }
-  }, 220);
+  }, 380);
 }
 function startFieldPlay(outcome, batter, dir, pitch, noteLabel){
   if (M) M.pendingField = null;
@@ -4385,11 +4515,13 @@ function drawScene(now){
   var ds = canvas.width / VIEW_W;
   ctx.setTransform(ds,0,0,ds,0,0);
   ctx.fillStyle = "#3a8530"; ctx.fillRect(0,0,VIEW_W,VIEW_H);
-  if (M && M.contactFx && M.contactFx.quality > 0.68){
+  if (M && M.contactFx && M.contactFx.kind !== "foul" && M.contactFx.quality > 0.42){
     var fxAge = now - M.contactFx.at;
-    if (fxAge >= 60 && fxAge < 190){
-      var shake = (1-(fxAge-60)/130) * 4;
-      ctx.translate(Math.sin(now*0.9)*shake, Math.cos(now*1.13)*shake*0.7);
+    if (fxAge >= 0 && fxAge < 210){
+      /* 畫面微震：咬越正震越大，強振/全壘打最明顯，接觸瞬間開始衰減 */
+      var amp = (1-fxAge/210) * (1.6 + M.contactFx.quality*4.6
+                + (M.contactFx.power ? 2.2 : 0) + (M.contactFx.kind === "hr" ? 2.6 : 0));
+      ctx.translate(Math.sin(now*0.95)*amp, Math.cos(now*1.21)*amp*0.72);
     }
   }
   if (M && M.pendingField && !M.over && now >= M.pendingField.at && M.phase !== "field"){
@@ -5546,7 +5678,7 @@ function currentBatter(){
 function startHalf(first){
   M.outs = 0; M.balls = 0; M.strikes = 0; M.bases = [null,null,null];
   M.pitch = null; M.batted = null; M.field = null; M.gloveAt = null; M.runnerMoves = null;
-  M.contactFx = null; M.gloveBall = null;
+  M.contactFx = null; M.gloveBall = null; M.swingFx = null; M.swingAnim = 0;
   M.lastPitchInfo = "";
   M.stage = isBatting() ? "heroBat" : "keyPit";
   if (!first) setBanner(M.inning+" 局"+(isBatting()?"上，青空進攻！":"下，青空守備，"+M.usPitcher.name+" 投球！"),
@@ -5558,7 +5690,7 @@ function setupInteractivePA(){
   M.balls = 0; M.strikes = 0;
   M.phase = "ready"; M.pitch = null; M.resolved = false;
   M.batted = null; M.field = null; M.gloveAt = null; M.runnerMoves = null;
-  M.contactFx = null; M.gloveBall = null; M.lastPitchInfo = ""; M.previewCount = null; M.pendingField = null;
+  M.contactFx = null; M.gloveBall = null; M.swingFx = null; M.swingAnim = 0; M.lastPitchInfo = ""; M.previewCount = null; M.pendingField = null;
   M.stage = isBatting() ? "heroBat" : "keyPit";
   cursor = {x:0,y:0}; aim = {x:0,y:0};
   /* 對手王牌體力見底時自動換救援 */
@@ -5815,5 +5947,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.7.0</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.7.1</div></body>
 </html>
