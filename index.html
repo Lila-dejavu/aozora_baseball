@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.6.0 -->
+<!-- Version 1.6.1 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -2197,38 +2197,78 @@ function oppHue(){ return SCHOOL_HUE[((M&&M.oppIdx)||0)+1] || 150; }
    預先渲染每種色相的 sprite sheet 快取，繪製時不使用 ctx.filter。 */
 var TINTED_SHEETS = {};
 function tintedSheet(hue){
-  if (!hue) return SPRITE_SHEET;
+  hue = hue || 0;
   if (TINTED_SHEETS[hue]) return TINTED_SHEETS[hue];
   var c = document.createElement("canvas");
   c.width = SPRITE_SHEET.naturalWidth; c.height = SPRITE_SHEET.naturalHeight;
   var g = c.getContext("2d");
   g.drawImage(SPRITE_SHEET, 0, 0);
   var img = g.getImageData(0, 0, c.width, c.height), d = img.data;
-  for (var i = 0; i < d.length; i += 4){
-    if (d[i+3] < 10) continue;
-    var r = d[i]/255, gg = d[i+1]/255, b = d[i+2]/255;
+  var W = c.width, H = c.height, np = W*H, i, x, y;
+  /* 原圖內部大量半透明（球衣平均 alpha 約 242、內部約 9,500 px alpha<255），
+     疊在土色/草地上就透出背景色。預渲染實心化：alpha>=128 拉滿 255；
+     被實心像素包圍的半透明內部像素（3 輪、4 鄰居至少 2 個實心）也拉滿，
+     只保留最外圈抗鋸齒邊緣。青空（hue=0）同樣走這條，不再直用原圖。 */
+  var solid = new Uint8Array(np);
+  for (i = 0; i < np; i++) solid[i] = d[i*4+3] >= 128 ? 1 : 0;
+  for (var pass = 0; pass < 3; pass++){
+    var grown = new Uint8Array(solid);
+    for (y = 0; y < H; y++) for (x = 0; x < W; x++){
+      i = y*W + x;
+      if (solid[i] || d[i*4+3] < 10) continue;
+      var nb = 0;
+      if (x > 0 && solid[i-1]) nb++;
+      if (x < W-1 && solid[i+1]) nb++;
+      if (y > 0 && solid[i-W]) nb++;
+      if (y < H-1 && solid[i+W]) nb++;
+      if (nb >= 2) grown[i] = 1;
+    }
+    solid = grown;
+  }
+  for (i = 0; i < np; i++){
+    var o = i*4;
+    if (d[o+3] < 10) continue;
+    var wasEdge = d[o+3] < 128;
+    if (solid[i]) d[o+3] = 255;
+    var r = d[o]/255, gg = d[o+1]/255, b = d[o+2]/255;
     var mx = Math.max(r,gg,b), mn = Math.min(r,gg,b), df = mx-mn;
-    if (df < 0.04) continue;                       /* 白/灰球衣不換色 */
-    var h;
-    if (mx === r) h = ((gg-b)/df) % 6;
-    else if (mx === gg) h = (b-r)/df + 2;
-    else h = (r-gg)/df + 4;
-    h *= 60; if (h < 0) h += 360;
-    if (h < 165 || h > 265) continue;              /* 只動藍色系 */
-    var sat = mx === 0 ? 0 : df/mx;
-    if (sat < 0.35) continue;                      /* 低飽和藍灰陰影/白球衣不轉，避免整件泛色半透明感 */
-    var nh, ns;
-    if (hue === -190){ nh = h; ns = sat*0.12; }   /* 白波：銀灰，藍色去飽和 */
-    else { nh = ((h + hue) % 360 + 360) % 360; ns = Math.min(1, sat*1.12); }
-    var v = mx, cc = v*ns, x = cc*(1-Math.abs((nh/60)%2-1)), m = v-cc, rr, g2, bb;
-    if (nh < 60){ rr=cc; g2=x; bb=0; } else if (nh < 120){ rr=x; g2=cc; bb=0; }
-    else if (nh < 180){ rr=0; g2=cc; bb=x; } else if (nh < 240){ rr=0; g2=x; bb=cc; }
-    else if (nh < 300){ rr=x; g2=0; bb=cc; } else { rr=cc; g2=0; bb=x; }
-    d[i] = (rr+m)*255; d[i+1] = (g2+m)*255; d[i+2] = (bb+m)*255;
+    var h = -1, sat = mx === 0 ? 0 : df/mx;
+    if (df >= 0.04){
+      if (mx === r) h = ((gg-b)/df) % 6;
+      else if (mx === gg) h = (b-r)/df + 2;
+      else h = (r-gg)/df + 4;
+      h *= 60; if (h < 0) h += 360;
+    }
+    if (h >= 165 && h <= 265 && sat < 0.35){
+      /* 球衣藍灰陰影改中性灰（保留明暗），不泛學校色 */
+      var gray = Math.round((0.299*d[o] + 0.587*d[o+1] + 0.114*d[o+2]) * 0.99);
+      d[o] = d[o+1] = d[o+2] = gray;
+    } else if (hue && h >= 165 && h <= 265){
+      /* 只轉高飽和藍色系（球帽/袖子/條紋），膚色與球棒不動 */
+      var nh, ns;
+      if (hue === -190){ nh = h; ns = sat*0.12; }   /* 白波：銀灰，藍色去飽和 */
+      else { nh = ((h + hue) % 360 + 360) % 360; ns = Math.min(1, sat*1.12); }
+      var v = mx, cc = v*ns, xx = cc*(1-Math.abs((nh/60)%2-1)), m = v-cc, rr, g2, bb;
+      if (nh < 60){ rr=cc; g2=xx; bb=0; } else if (nh < 120){ rr=xx; g2=cc; bb=0; }
+      else if (nh < 180){ rr=0; g2=cc; bb=xx; } else if (nh < 240){ rr=0; g2=xx; bb=cc; }
+      else if (nh < 300){ rr=xx; g2=0; bb=cc; } else { rr=cc; g2=0; bb=xx; }
+      d[o] = (rr+m)*255; d[o+1] = (g2+m)*255; d[o+2] = (bb+m)*255;
+    }
+    /* 描邊加深：原半透明邊緣像素與深色描邊壓暗，跟土色背景分離 */
+    if (wasEdge && solid[i]){ d[o] *= 0.55; d[o+1] *= 0.55; d[o+2] *= 0.55; }
+    else if (mx < 0.35){ d[o] *= 0.8; d[o+1] *= 0.8; d[o+2] *= 0.8; }
   }
   g.putImageData(img, 0, 0);
   TINTED_SHEETS[hue] = c;
   return c;
+}
+var SOLID_SHEET_URL = null;
+function solidSheetURL(){
+  if (SOLID_SHEET_URL) return SOLID_SHEET_URL;
+  if (!SPRITE_SHEET.complete || !SPRITE_SHEET.naturalWidth) return SPRITE_SHEET.src;
+  try { SOLID_SHEET_URL = tintedSheet(0).toDataURL("image/png"); }
+  catch(e){ return SPRITE_SHEET.src; }
+  return SOLID_SHEET_URL;
 }
 function drawSprite(idx, cx, bottomY, size, hue, flip){
   if (!SPRITE_SHEET.complete || !SPRITE_SHEET.naturalWidth) return false;
@@ -4365,7 +4405,7 @@ function playTrainAnim(o){
   trainAnimBusy = true; trainAnimDone = o.onDone || null;
   $("ta-title").textContent = o.title;
   var sp = $("ta-sprite");
-  sp.style.backgroundImage = "url(" + SPRITE_SHEET.src + ")";
+  sp.style.backgroundImage = "url(" + solidSheetURL() + ")";
   sp.style.backgroundPosition = taSpritePos(o.pose);
   sp.className = "ta-sprite " + o.motion;
   var stage = $("ta-stage");
@@ -5283,5 +5323,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.0</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.1</div></body>
 </html>
