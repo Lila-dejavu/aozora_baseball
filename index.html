@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.3.8 -->
+<!-- Version 1.4.0 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -33,11 +33,11 @@ body{
   background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 340px,var(--bg) 100%);
   font-family:"Noto Sans TC",system-ui,sans-serif; line-height:1.5;
   padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
-  min-height:100vh;
+  min-height:100dvh;
 }
 button{font:inherit; cursor:pointer; min-height:44px; -webkit-tap-highlight-color:transparent}
 img{display:block; max-width:100%}
-.wrap{max-width:780px; margin:0 auto; padding:10px 14px 40px}
+.wrap{max-width:880px; margin:0 auto; padding:10px 10px 40px; width:100%}
 .wrap:has(#scr-match.on){padding-top:6px}
 .screen{display:none}
 .screen.on{display:block; animation:fadein .25s ease}
@@ -46,7 +46,7 @@ img{display:block; max-width:100%}
 
 /* ---------- menu ---------- */
 .menu-hero{position:relative; border-radius:22px; overflow:hidden; box-shadow:var(--shadow); border:3px solid rgba(255,255,255,.25)}
-.menu-hero img{width:100%; height:min(42vh,400px); object-fit:cover; object-position:center 60%}
+.menu-hero img{width:100%; height:min(46dvh,430px); object-fit:cover; object-position:center 60%}
 .menu-hero .shade{position:absolute; inset:auto 0 0 0; padding:56px 18px 16px;
   background:linear-gradient(to bottom,transparent,rgba(6,20,38,.88)); color:#fff}
 .menu-hero .town{font-size:13px; font-weight:900; letter-spacing:.28em; color:#ffd873}
@@ -176,9 +176,13 @@ input[type=text]:focus{outline:3px solid var(--sky); border-color:var(--sky)}
 
 /* ---------- match：滿版球場 + 角落小框 HUD（實況野球構圖） ---------- */
 .wrap:has(#scr-match.on){max-width:none; padding:0}
-#scr-match{background:#241a12; min-height:100dvh}
+#scr-match{background:#c98d54; min-height:100dvh}
 .field-wrap{position:relative; margin:0 auto; overflow:hidden; background:#c98d54;
-  width:min(100vw, calc(100dvh * 0.4615)); height:min(100dvh, calc(100vw * 2.1667));}
+  width:100vw; height:100dvh}
+@media(min-width:760px){
+  #scr-match{background:#241a12}
+  .field-wrap{width:min(100vw, calc(100dvh * 0.64)); height:min(100dvh, calc(100vw / 0.64))}
+}
 canvas#field{display:block; width:100%; height:100%; touch-action:none;
   user-select:none; -webkit-user-select:none; image-rendering:pixelated}
 .hud{position:absolute; z-index:6; color:#fff; pointer-events:none;
@@ -212,7 +216,7 @@ canvas#field{display:block; width:100%; height:100%; touch-action:none;
 .hud-tools{display:flex; gap:6px; margin-top:5px}
 .hud-tools button{flex:1; min-height:30px; border:2px solid rgba(255,255,255,.55); border-radius:7px;
   background:rgba(255,255,255,.14); color:#fff; font-weight:900; font-size:13px; padding:2px 4px}
-.hud-batter{left:8px; bottom:8px; width:132px; font-size:12.5px}
+.hud-batter{left:8px; bottom:8px; width:142px; font-size:12.5px}
 .hud-batter .order{color:#ffd873; font-size:11.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .hud-batter .bname{font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .hud-batter .bstat{font-size:11.5px; color:#d7e9fa; font-weight:800; white-space:nowrap}
@@ -252,7 +256,7 @@ canvas#field{display:block; width:100%; height:100%; touch-action:none;
 .msg-list li.hot::before{background:#ff5a47}
 .msg-list li.good::before{background:#37b06a}
 .msg-list li.latest{color:#ffd873}
-.side-controls{position:absolute; left:8px; top:36%; z-index:7; width:86px}
+.side-controls{position:absolute; left:8px; top:34%; z-index:7; width:94px}
 .pitch-types{display:grid; gap:6px}
 .pitch-types[hidden]{display:none}
 .pitch-type{border:2px solid rgba(255,255,255,.6); background:rgba(10,24,42,.62); color:#fff;
@@ -709,46 +713,89 @@ function sndSwing(power){
   src.connect(f); f.connect(g); g.connect(masterGain);
   src.start(t0, Math.random()); src.stop(t0 + dur + 0.05);
 }
-/* 觀眾環境聲：比賽中低音量持續 */
+/* 觀眾環境聲：粉紅噪音 murmur 兩層（低頻人群＋人聲頻段）＋緩慢起伏，
+   比賽中低音量持續，離開比賽淡出停止；第一次觸控後才啟動（自動播放限制） */
 function crowdStart(){
   if (!soundOn || crowdNodes) return;
   var ctx = ac(); if (!ctx) return;
+  if (ctx.state === "suspended") ctx.resume();
+  var t = ctx.currentTime;
   var src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
   src.playbackRate.value = 0.5;
-  var f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 460;
+  var f = ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 520;
   var g = ctx.createGain(); g.gain.value = 0;
-  g.gain.linearRampToValueAtTime(0.016, ctx.currentTime + 1.2);
+  g.gain.linearRampToValueAtTime(0.020, t + 1.4);
   src.connect(f); f.connect(g); g.connect(masterGain);
-  src.start();
-  crowdNodes = {src:src, gain:g};
+  var src2 = ctx.createBufferSource(); src2.buffer = noiseBuf; src2.loop = true;
+  src2.playbackRate.value = 0.82;
+  var f2 = ctx.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = 720; f2.Q.value = 0.45;
+  var g2 = ctx.createGain(); g2.gain.value = 0;
+  g2.gain.linearRampToValueAtTime(0.0075, t + 1.8);
+  src2.connect(f2); f2.connect(g2); g2.connect(masterGain);
+  /* 緩慢起伏：人群聲浪一陣一陣（LFO 只控制音量，本身不發聲） */
+  var lfo = ctx.createOscillator(); lfo.frequency.value = 0.07;
+  var lfoGain = ctx.createGain(); lfoGain.gain.value = 0.006;
+  lfo.connect(lfoGain); lfoGain.connect(g.gain);
+  var lfo2 = ctx.createOscillator(); lfo2.frequency.value = 0.11;
+  var lfoGain2 = ctx.createGain(); lfoGain2.gain.value = 0.003;
+  lfo2.connect(lfoGain2); lfoGain2.connect(g2.gain);
+  src.start(); src2.start(0, 0.7); lfo.start(); lfo2.start();
+  crowdNodes = {src:src, src2:src2, gain:g, gain2:g2, filter:f, filter2:f2, lfo:lfo, lfo2:lfo2};
 }
 function crowdStop(){
   if (!crowdNodes) return;
   var ctx = audioCtx, nodes = crowdNodes; crowdNodes = null;
   if (ctx){
-    nodes.gain.gain.cancelScheduledValues(ctx.currentTime);
-    nodes.gain.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.5);
-    setTimeout(function(){ try{ nodes.src.stop(); }catch(e){} }, 600);
+    [nodes.gain, nodes.gain2].forEach(function(g){
+      g.gain.cancelScheduledValues(ctx.currentTime);
+      g.gain.setValueAtTime(g.gain.value, ctx.currentTime);
+      g.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.5);
+    });
+    setTimeout(function(){
+      [nodes.src, nodes.src2, nodes.lfo, nodes.lfo2].forEach(function(n){ try{ n.stop(); }catch(e){} });
+    }, 650);
   }
 }
-/* 歡呼：人聲頻段的噪聲湧起 + 掌聲碎響 */
-function sndCheer(big){
-  var v = big ? 1 : 0.55;
-  noiseLayer({dur:big?2.0:1.2, type:"bandpass", freq:850, freqEnd:620, q:0.45,
-              gain:0.17*v, attack:0.16});
-  noiseLayer({dur:big?1.7:1.0, type:"bandpass", freq:1400, freqEnd:1000, q:0.5,
-              gain:0.09*v, attack:0.22, delay:0.05});
-  var claps = big ? 26 : 12;
+/* 歡呼 swell：人聲頻段噪聲音量與頻率一起湧起、掌聲碎響，幾秒後回落到環境聲。
+   big＝全壘打/冠軍級最盛大；scale 微調強度（安打小、得分中、接殺中） */
+function sndCheer(big, scale){
+  var v = (big ? 1 : 0.55) * (scale == null ? 1 : scale);
+  var dur = big ? 3.4 : 1.9;
+  noiseLayer({dur:dur, type:"bandpass", freq:680, freqEnd:big?1250:1050, q:0.42,
+              gain:0.20*v, attack:big?0.28:0.16});
+  noiseLayer({dur:dur*0.85, type:"bandpass", freq:1150, freqEnd:1750, q:0.5,
+              gain:0.10*v, attack:0.24, delay:0.06});
+  noiseLayer({dur:dur*0.7, type:"highpass", freq:2600, gain:0.045*v, attack:0.3, delay:0.1});
+  var claps = Math.round((big ? 44 : 20) * Math.min(1.4, v + 0.3));
   for (var i=0;i<claps;i++){
-    noiseLayer({dur:0.035, type:"bandpass", freq:rnd(1600,2600), q:1.8,
-                gain:rnd(0.03,0.085)*v, delay:0.08 + Math.random()*(big?1.3:0.7)});
+    noiseLayer({dur:0.035, type:"bandpass", freq:rnd(1500,2700), q:1.8,
+                gain:rnd(0.03,0.09)*v, delay:0.08 + Math.random()*(big?2.4:1.2)});
   }
   if (crowdNodes && audioCtx){
-    var g = crowdNodes.gain, t = audioCtx.currentTime;
+    var t = audioCtx.currentTime;
+    var g = crowdNodes.gain, g2 = crowdNodes.gain2, f = crowdNodes.filter;
     g.gain.cancelScheduledValues(t);
     g.gain.setValueAtTime(g.gain.value, t);
-    g.gain.linearRampToValueAtTime(0.05*v, t+0.25);
-    g.gain.linearRampToValueAtTime(0.016, t+(big?2.2:1.4));
+    g.gain.linearRampToValueAtTime(0.020 + 0.075*v, t + 0.3);
+    g.gain.linearRampToValueAtTime(0.020, t + dur + 0.6);
+    g2.gain.cancelScheduledValues(t);
+    g2.gain.setValueAtTime(g2.gain.value, t);
+    g2.gain.linearRampToValueAtTime(0.0075 + 0.030*v, t + 0.35);
+    g2.gain.linearRampToValueAtTime(0.0075, t + dur + 0.4);
+    f.frequency.cancelScheduledValues(t);
+    f.frequency.setValueAtTime(f.frequency.value, t);
+    f.frequency.linearRampToValueAtTime(520 + 950*v, t + 0.35);
+    f.frequency.linearRampToValueAtTime(520, t + dur + 0.5);
+  }
+}
+/* 三振：歡呼＋整齊掌聲拍擊 */
+function sndStrikeout(){
+  sndCheer(false, 1.15);
+  for (var beat=0; beat<7; beat++){
+    for (var i=0;i<5;i++){
+      noiseLayer({dur:0.03, type:"bandpass", freq:rnd(1700,2600), q:2.0,
+                  gain:rnd(0.05,0.10), delay:0.15 + beat*0.24 + Math.random()*0.03});
+    }
   }
 }
 /* 對手得分時的低沉嘆息 */
@@ -1112,7 +1159,7 @@ function playerSwing(){
   M.swingDur = 150;
   startContactFx(ov.ballX, ov.ballY, quality, outcome.anim);
   later(function(){ sndCrack(quality); }, 70);
-  if (outcome.bases >= 2) later(function(){ sndCheer(outcome.bases === 4); }, 320);
+  if (outcome.bases >= 1) later(function(){ sndCheer(outcome.bases === 4, 0.45 + outcome.bases*0.18); }, 320);
   later(function(){
     /* 全壘打以外先不劇透結果，等守備/跑壘決定後才揭曉 */
     showStamp(outcome.bases === 4 ? outcome.label : "打出去！",
@@ -1411,7 +1458,7 @@ if (result.hitCredited) pf.h++;
       currentPitcher().k++;
       if (batter.isHero){ M.heroBat.ab++; M.heroBat.so++; }
       if (M.usPitcher.isHero && team==="them") M.usPitcher.k++;
-      if (team==="them") sndCheer(false);
+      if (team==="them") sndStrikeout(); else sndGroan();
     }
   } else if (result.kind === "foul"){
     if (M.strikes < 2) M.strikes++;
@@ -1701,7 +1748,7 @@ var canvas = $("field");
 var ctx = canvas.getContext("2d");
 var VIEW_W = 720, VIEW_H = 1560;
 var activePointerId = null;
-var VIEW_SX = 1.22, VIEW_SY = 0.93; /* 畫面放寬：球場橫向拉開、縱向壓一點，不再細長 */
+var VIEW_SX = 1.40, VIEW_SY = 0.82; /* 畫面放寬：球場橫向拉開、縱向壓一點，寬寬的可愛版；觸控換算共用這組常數 */
 function pointerToView(e){
   var r = canvas.getBoundingClientRect();
   var x = (e.clientX-r.left)/r.width*VIEW_W;
@@ -1725,6 +1772,7 @@ function updatePointerTarget(e){
 }
 canvas.addEventListener("pointerdown", function(e){
   e.preventDefault();
+  if (soundOn && M && !M.over) crowdStart();   // 第一次觸控後啟動觀眾環境聲
   if (!M || M.over) return;
   if (M.phase === "sim"){ skipSim(); return; }
   if (M.phase === "field"){ fieldTap(pointerToView(e)); return; }
@@ -1864,10 +1912,10 @@ function drawCrowd(y, h){
 }
 function drawBackground(){
   /* 上方觀眾席（外野方向，約畫面上方 28%）；未載入 fallback 綠色外野 */
-  if (!drawCrowd(0, 440)){
+  if (!drawCrowd(-280, 720)){
     var grass0 = ctx.createLinearGradient(0,0,0,440);
     grass0.addColorStop(0,"#57a83e"); grass0.addColorStop(1,"#3f8f34");
-    ctx.fillStyle = grass0; ctx.fillRect(0,0,VIEW_W,440);
+    ctx.fillStyle = grass0; ctx.fillRect(0,-280,VIEW_W,720);
   }
   ctx.fillStyle = "#1d5c46"; ctx.fillRect(0,440,VIEW_W,30);          // 全壘打牆
   ctx.fillStyle = "#ffd873"; ctx.fillRect(0,440,VIEW_W,7);
@@ -1880,12 +1928,12 @@ function drawBackground(){
   /* 紅土內野佔滿畫面 */
   var dirt = ctx.createLinearGradient(0,540,0,VIEW_H);
   dirt.addColorStop(0,"#d29a5b"); dirt.addColorStop(0.55,"#c98d54"); dirt.addColorStop(1,"#b97e45");
-  ctx.fillStyle = dirt; ctx.fillRect(0,540,VIEW_W,VIEW_H-540);
+  ctx.fillStyle = dirt; ctx.fillRect(0,540,VIEW_W,VIEW_H-540+320);
   /* 紅土顆粒質感（固定種子，每次一樣） */
   var seed = 1234567;
   function srand(){ seed = (seed*1103515245 + 12345) % 2147483648; return seed/2147483648; }
   for (var i=0;i<900;i++){
-    var x = srand()*VIEW_W, y = 544 + srand()*(VIEW_H-548), r = 1.5 + srand()*2.6;
+    var x = srand()*VIEW_W, y = 544 + srand()*(VIEW_H-548+300), r = 1.5 + srand()*2.6;
     ctx.fillStyle = srand() < 0.5 ? "rgba(122,74,34,.20)" : "rgba(255,230,190,.18)";
     ctx.fillRect(x, y, r, r);
   }
@@ -1893,8 +1941,8 @@ function drawBackground(){
   ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.ellipse(360,1396,450,770,0,Math.PI*1.18,Math.PI*1.82); ctx.stroke();
   ctx.strokeStyle = "rgba(255,255,255,.92)"; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.moveTo(360,1396); ctx.lineTo(2,768); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(360,1396); ctx.lineTo(718,768); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(360,1396); ctx.lineTo(-90,700); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(360,1396); ctx.lineTo(810,700); ctx.stroke();
   /* 投手丘 */
   ctx.fillStyle = "#dda868";
   ctx.beginPath(); ctx.ellipse(360,588,165,48,0,0,Math.PI*2); ctx.fill();
@@ -1983,7 +2031,7 @@ function drawPitcher(now){
   ctx.beginPath(); ctx.ellipse(360,592,52,10,0,0,Math.PI*2); ctx.fill();
   var idx = throwing > 0.15 ? 3 : 2;
   var bob = Math.sin(Math.min(windup,1)*Math.PI)*6;
-  if (!drawSprite(idx, 360, 596-bob, 205, hue, false)){
+  if (!drawSprite(idx, 360, 596-bob, 248, hue, false)){
     circle(360,520,40,"#1d6fb8");
   }
   var nearTop = M.phase === "release" && Math.abs(now-M.releaseStart-RELEASE_IDEAL) <= releasePerfectWindow(M.level);
@@ -1998,12 +2046,12 @@ function drawBatter(now){
   var idle = Math.sin(now/480)*3;
   var swingT = M.swingAnim ? clamp((now-M.swingAnim)/(M.swingDur || 290), 0, 1) : 1;
   ctx.fillStyle = "rgba(0,0,0,.25)";
-  ctx.beginPath(); ctx.ellipse(565,1545,92,15,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(512,1545,104,16,0,0,Math.PI*2); ctx.fill();
   var idx = swingT < 1 ? 1 : 0;
   var lunge = swingT < 1 ? Math.sin(swingT*Math.PI)*18 : 0;
   /* 打者縮小並往左收：右側不被裁掉，也不蓋住好球帶右半 */
-  if (!drawSprite(idx, 565-lunge, 1552+idle*0.35, 360, hue, false)){
-    circle(565,1330,72,"#1d6fb8");
+  if (!drawSprite(idx, 512-lunge, 1552+idle*0.35, 408, hue, false)){
+    circle(512,1320,82,"#1d6fb8");
   }
 }
 
@@ -2986,6 +3034,7 @@ function resolveFieldDecision(choice, reactionOverride){
   /* 出局燈分段更新：飛球接殺的打者出局在進手套這一刻先亮，
      傳壘刺殺/封殺的出局等球到壘揭曉才亮，不提前劇透 */
   var catchOuts = f.kind === "fly" ? 1 : 0;
+  if (f.kind === "fly"){ if (f.defense) sndCheer(false, 0.75); else sndGroan(); }
   M.previewCount = {balls:M.balls, strikes:M.strikes,
                     outs:Math.min(3, M.outs + catchOuts)};
   var outsAddNow = f.moves.filter(function(mv){ return mv.isOut; }).length;
@@ -2996,8 +3045,8 @@ function resolveFieldDecision(choice, reactionOverride){
     M.previewCount = {balls:M.balls, strikes:M.strikes,
                       outs:Math.min(3, M.outs + outsAddNow)};
     if (verdict) showStamp(verdict, verdict.indexOf("OUT") === 0 ? "#d93a2b" : "#1e8a4c");
-    if (!f.defense && verdict && verdict.indexOf("SAFE") === 0) sndCheer(false);
-    if (f.defense && verdict && verdict.indexOf("OUT") === 0) sndCheer(false);
+    if (!f.defense && verdict && verdict.indexOf("SAFE") === 0) sndCheer(false, 0.8);
+    if (f.defense && verdict && verdict.indexOf("OUT") === 0) sndCheer(false, 0.9);
     updateHUD();
   }, revealDelay);
   updateHUD(); renderControls();
@@ -3134,21 +3183,21 @@ function drawMiniPlayer(x, y, uniform, capColor, label, heroRing, running, now, 
   var isUs = uniform === "#1d6fb8";
   var hue = isUs ? 0 : oppHue();
   var idx = throwing ? 5 : running ? 6 : 4;
-  if (!drawSprite(idx, x, y+26-bob, 92, hue, false)){
+  if (!drawSprite(idx, x, y+26-bob, 108, hue, false)){
     circle(x, y-10-bob, 22, uniform);
   }
   if (heroRing){
     ctx.strokeStyle = "#ffd873"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(x, y-8-bob, 31, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, y-8-bob, 37, 0, Math.PI*2); ctx.stroke();
   }
   if (label){
     /* 位置標籤畫在頭上方＋深色底，不被球員圖蓋住 */
     ctx.font = "900 16px 'Noto Sans TC',sans-serif"; ctx.textAlign = "center";
     var lw2 = ctx.measureText(label).width + 16;
     ctx.fillStyle = "rgba(10,24,42,.85)";
-    rr(x-lw2/2, y-96, lw2, 26, 9); ctx.fill();
+    rr(x-lw2/2, y-110, lw2, 26, 9); ctx.fill();
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(label, x, y-77);
+    ctx.fillText(label, x, y-91);
   }
 }
 function drawFieldView(now){
@@ -3156,11 +3205,11 @@ function drawFieldView(now){
   /* 外野草地（割草條紋） */
   var grass = ctx.createLinearGradient(0,0,0,VIEW_H);
   grass.addColorStop(0,"#4da33c"); grass.addColorStop(0.55,"#439636"); grass.addColorStop(1,"#3a8530");
-  ctx.fillStyle = grass; ctx.fillRect(0,0,VIEW_W,VIEW_H);
+  ctx.fillStyle = grass; ctx.fillRect(0,-320,VIEW_W,VIEW_H+640);
   ctx.fillStyle = "rgba(255,255,255,.07)";
-  for (var g=0;g<8;g++) if (g%2===0) ctx.fillRect(g*90,0,90,VIEW_H);
+  for (var g=0;g<8;g++) if (g%2===0) ctx.fillRect(g*90,-320,90,VIEW_H+640);
   /* 外野牆外觀眾席帶（牆弧頂約 y=275，觀眾席在牆外上方，不蓋鑽石球場） */
-  drawCrowd(0, 300);
+  drawCrowd(-320, 620);
   /* 全壘打牆 */
   ctx.strokeStyle = "#1d5c46"; ctx.lineWidth = 34;
   ctx.beginPath(); ctx.arc(360,1180,905,Math.PI*1.22,Math.PI*1.78); ctx.stroke();
@@ -4768,5 +4817,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.3.8</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.4.0</div></body>
 </html>
