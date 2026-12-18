@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.3.6 -->
+<!-- Version 1.3.7 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -497,7 +497,7 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
         <li><b>比賽：</b>標準 9 局（也可選快速 3 局），<b>每個打席都親手打、每一球都親手投</b>，沒有文字快轉。打線照順序輪流上來；投手一直投，體力下降或被打爆時按右上角「換投」換救援投手，每個投手會的球種不同。分差超過 10 分直接扣倒提前結束；淘汰賽平手打延長賽分勝負。</li>
         <li><b>打擊（重疊判定）：</b>手指<b>按住畫面</b>投手才會投球，按住拖曳移動游標（游標在手指上方），<b>放開手指就是揮棒</b>。球變大、出現光圈進可擊球區後，把游標<b>蓋住球一半（50%）以上</b>放開就打出去，綠圈「打得到！」就是蓋夠了；15–50% 擦棒界外，不到 15% 揮空。游標偏右打往右、偏左打往左；游標在球正下方一點撈起來飛得最遠（全壘打），壓在球上方只會變滾地球，撈太低會變沖天炮高飛球被接殺。游標中心鎖在好球帶框加一點邊距內，框只有半透明細線不擋視線。想放掉就按住不放選球。打擊能力高的球員游標更大，力量高打得更遠。</li>
         <li><b>投球：</b>左邊選球種（<b>球種要培養解鎖</b>：每個投手一開始只有直球＋一種變化球，其他在訓練週練新球種學，已會的能升級；對手王牌也只會他的球種，打席開始會告訴你），按住拖曳瞄準（游標在手指上方，預覽變化軌跡，可投帶外誘打），放開開始投球；在投手抬腿到最高點、球發亮時再點一下畫面放球，不點也會自動出手。</li>
-        <li><b>守備全場視角：</b>球進場內切全場畫面。守備時要在球飛行中<b>先點好要傳的壘包</b>，野手接到球立刻傳（沒點就自動傳正確壘）；進攻時下方兩顆大按鈕也要在球飛行中先按好：<b>「停！回壘」</b>叫跑者回原壘包，<b>「衝！」</b>多跑一個壘。接殺/接球瞬間立刻判定，不會等你決定；沒按就預設回壘保守。推進很保守：只有三壘跑者會衝本壘，一壘安打二壘跑者停三壘、一壘跑者停二壘（快腿拚三壘），打者停在安打壘數，不是全壘打不會拼命衝本壘；想多跑一個壘自己按「衝！」挑戰，貪跑可能被刺殺。</li>
+        <li><b>守備全場視角：</b>球進場內切全場畫面。守備時要在球飛行中<b>先點好要傳的壘包</b>，野手接到球立刻傳（沒點就自動傳正確壘）；進攻時下方兩顆大按鈕也要在球飛行中先按好：<b>「停！回壘」</b>叫跑者回原壘包，<b>「衝！」</b>多跑一個壘。接殺/接球瞬間立刻判定，不會等你決定；沒按就預設回壘保守。推進很保守：只有三壘跑者會衝本壘，一壘安打二壘跑者停三壘、一壘跑者停二壘（快腿拚三壘），打者停在安打壘數，不是全壘打不會拼命衝本壘；想多跑一個壘自己按「衝！」挑戰，快腿有機會成功、慢的會被刺殺；三壘安打不按衝就安全停三壘。球已經回傳內野才按衝太晚了，不受理也不會多判出局。</li>
       </ul>
     </div>
     <p class="menu-note">青空高中 · 從地區大會一路打進甲子園 · 手機直式就能玩</p>
@@ -2624,13 +2624,39 @@ function secureFieldBall(){
   if (f.queued){ var q = f.queued; f.queued = null; resolveFieldDecision(q, 0.15); return; }
   resolveFieldDecision({type:"auto"}, f.defense ? 0.15 : 0);
 }
+/* 多衝一個壘的競速校準：判定起點是「跑者繞過標準壘包、野手開始回傳」，
+   不是擊球瞬間。舊算法拿擊球到接球的 simSec 推算跑者位置，
+   三壘安打打者被算成還剩兩百多呎、傳球只要三秒多，
+   按「衝！」不管跑多快都必出局（其他安打多衝一壘也一樣必死）。
+   改為只算最後一個壘距加繞壘虧損：安打越深、跑者起步越晚虧損越大；
+   一壘跑者靠一壘安打衝本壘虧損最大，快腿也多半來不及。 */
+function extraAdvanceRemainFt(f, mv, extraTo){
+  if (mv.from === -1){                                               // 打者多衝一壘
+    if (f.basesHit >= 3) return 108;                                 // 三壘安打挑戰本壘
+    if (f.basesHit === 2) return 96;                                 // 二壘安打挑戰三壘
+    return 78;                                                       // 一壘安打挑戰二壘（繞一壘已有速度）
+  }
+  if (extraTo >= 3)                                                  // 跑者衝本壘
+    return mv.from === 0 ? (f.basesHit >= 2 ? 96 : 104) : 90;        // 一壘出發最遠、二壘出發正常
+  return 78;                                                         // 跑者多衝到二/三壘
+}
+/* 全場圖的落點離二/三壘的圖面距離比真實球場短很多（一壘安打落點
+   離二壘圖面上只有四十幾呎），傳球時間會被低估到按衝必成；
+   補上野手撿球轉身與實際傳球距離的修正。深遠三壘安打的回傳
+   已含轉傳時間，不再加。 */
+function extraThrowPenaltySec(f, mv){
+  if (mv.from !== -1) return 0;
+  if (f.basesHit >= 3) return 0;
+  return f.basesHit === 2 ? 0.55 : 1.5;
+}
 function fieldRunnerRemainingSec(f, mv, targetTo, extraSegment){
   if (f.kind === "fly" && mv.from >= 0)
     return 90 / runnerSpeedFt(mv.speed);                             // 觸壘：等接殺後才起跑一個壘距
+  if (extraSegment)                                                  // 多衝的那一段：只算最後一個壘距
+    return extraAdvanceRemainFt(f, mv, targetTo) / runnerSpeedFt(mv.speed);
   var segs = (targetTo - mv.from);
   var totalFt = segs * 90;
   var traveled = runnerSpeedFt(mv.speed) * Math.max(0, f.simSec - 0.3);
-  if (extraSegment) traveled = Math.min(traveled, (segs-1)*90);      // 多衝的那一段還沒開始跑
   var remainFt = Math.max(6, totalFt - traveled);
   return remainFt / runnerSpeedFt(mv.speed);
 }
@@ -2792,8 +2818,14 @@ function resolveFieldDecision(choice, reactionOverride){
       } else {
         var extraTo = cand.finalTo + 1;
         throwTarget = extraTo;
-        var tThrowX = throwTimeSec(f.spot, extraTo, 0.45);
+        /* 轉傳品質有浮動：完美轉傳快腿也可能被刺殺，轉傳慢一步
+           普通速度也有機會。成功率隨跑壘速度、落點深度與對方
+           守備浮動，不再是按了就必死、也不是按了就必成。 */
+        var relayJitter = gauss() * 0.7;
+        var tThrowX = throwTimeSec(f.spot, extraTo, 0.45) +
+                      extraThrowPenaltySec(f, cand) + relayJitter;
         var tRunX = fieldRunnerRemainingSec(f, cand, extraTo, true);
+        f.extraRace = {tThrow:tThrowX, tRun:tRunX, jitter:relayJitter};
         var leadScorer = f.moves.filter(function(mv){
           return mv !== cand && !mv.isOut && mv.finalTo >= 3; })[0];
         var leadNote = leadScorer
@@ -2801,12 +2833,14 @@ function resolveFieldDecision(choice, reactionOverride){
         if (tRunX < tThrowX){ cand.finalTo = extraTo;
           if (cand.from === -1) f.basesHit = Math.min(3, f.basesHit + 1);
           verdict = extraTo === 3 ? "SAFE！安全得分" : "SAFE！安全上壘";
-          banner = "你按下「衝！」，" + leadNote + cand.name + "多衝一個壘成功，安全上" + FIELD_BASE_NAMES[extraTo] + (extraTo===3 ? "得分" : "") + "！"; }
+          banner = "你按下「衝！」，" + leadNote + cand.name + "多衝一個壘成功，安全上" + FIELD_BASE_NAMES[extraTo] + (extraTo===3 ? "得分" : "") + "！" +
+                   (relayJitter > 0.18 ? "對方轉傳慢了一步，被他抓到機會。" : ""); }
         else { cand.isOut = true; cand.finalTo = extraTo;
           verdict = "OUT！刺殺出局";
           banner = "你按下「衝！」，" + leadNote + "但傳球先到" + FIELD_BASE_NAMES[extraTo] +
                    "等著了，" + cand.name + "衝" + FIELD_BASE_NAMES[extraTo] +
-                   "還沒跑到，被刺殺出局了。"; }
+                   "還沒跑到，被刺殺出局了。" +
+                   (relayJitter < -0.18 ? "對方這次轉傳太完美了。" : ""); }
       }
     } else if (choice.type === "hold"){                               // 玩家叫停：跑者停下回壘，不被雙殺
       if (f.kind === "grounder"){
@@ -2998,7 +3032,15 @@ function fieldTap(pt){
 function pressRunChoice(type){
   if (!M || !M.field || M.phase !== "field") return;
   var f = M.field;
-  if (f.defense || f.resolved || f.stage === "throw" || f.stage === "settle") return;
+  if (f.defense) return;
+  if (f.resolved || f.stage === "throw" || f.stage === "settle"){
+    /* 太晚按：球已經回傳內野、判定已結算，不受理也不會因此多判出局，
+       只給提示，結果照剛才的判定 */
+    if (f.runChoice !== type)
+      setBanner("太晚了，球已經回傳內野，這次「" + (type === "send" ? "衝！" : "停！回壘") +
+                "」不受理，判定照剛才的結果。停/衝要在球飛行中先按好。", "");
+    return;
+  }
   /* 沒有可衝的跑者（壘上無人/兩出局飛球）也接受按下並給回饋，不做按不下去的死按鈕 */
   if (f.runChoice === type) return;                                  // 衝壘中/已回壘不可重複按
   captureRunnerAnchors(f, performance.now());
@@ -4691,5 +4733,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.3.6</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.3.7</div></body>
 </html>
