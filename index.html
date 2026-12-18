@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.4.1 -->
+<!-- Version 1.4.2 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -2031,6 +2031,7 @@ function tintedSheet(hue){
     h *= 60; if (h < 0) h += 360;
     if (h < 165 || h > 265) continue;              /* 只動藍色系 */
     var sat = mx === 0 ? 0 : df/mx;
+    if (sat < 0.35) continue;                      /* 低飽和藍灰陰影/白球衣不轉，避免整件泛色半透明感 */
     var nh, ns;
     if (hue === -190){ nh = h; ns = sat*0.12; }   /* 白波：銀灰，藍色去飽和 */
     else { nh = ((h + hue) % 360 + 360) % 360; ns = Math.min(1, sat*1.12); }
@@ -4856,5 +4857,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.4.1</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.4.2</div></body>
 </html>
