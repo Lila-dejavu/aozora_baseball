@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.4.2 -->
+<!-- Version 1.5.0 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -176,12 +176,12 @@ input[type=text]:focus{outline:3px solid var(--sky); border-color:var(--sky)}
 
 /* ---------- match：滿版球場 + 角落小框 HUD（實況野球構圖） ---------- */
 .wrap:has(#scr-match.on){max-width:none; padding:0}
-#scr-match{background:#c98d54; min-height:100dvh}
-.field-wrap{position:relative; margin:0 auto; overflow:hidden; background:#c98d54;
-  width:100vw; height:100dvh}
+#scr-match{background:#3a8530; min-height:100dvh; display:flex; align-items:center; justify-content:center}
+.field-wrap{position:relative; margin:0 auto; overflow:hidden; background:#c98d54; flex:none;
+  width:min(100vw, calc(100dvh * 0.75)); height:min(100dvh, calc(100vw / 0.45))}
 @media(min-width:760px){
   #scr-match{background:#241a12}
-  .field-wrap{width:min(100vw, calc(100dvh * 0.64)); height:min(100dvh, calc(100vw / 0.64))}
+  .field-wrap{width:min(100vw, calc(100dvh * 0.5625)); height:min(100dvh, calc(100vw / 0.5625))}
 }
 canvas#field{display:block; width:100%; height:100%; touch-action:none;
   user-select:none; -webkit-user-select:none; image-rendering:pixelated}
@@ -256,7 +256,7 @@ canvas#field{display:block; width:100%; height:100%; touch-action:none;
 .msg-list li.hot::before{background:#ff5a47}
 .msg-list li.good::before{background:#37b06a}
 .msg-list li.latest{color:#ffd873}
-.side-controls{position:absolute; left:8px; top:34%; z-index:7; width:94px}
+.side-controls{position:absolute; left:8px; top:37%; z-index:7; width:94px}
 .pitch-types{display:grid; gap:6px}
 .pitch-types[hidden]{display:none}
 .pitch-type{border:2px solid rgba(255,255,255,.6); background:rgba(10,24,42,.62); color:#fff;
@@ -550,7 +550,7 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
   <!-- ============ 比賽：滿版球場，資訊只在角落 ============ -->
   <section class="screen" id="scr-match">
     <div class="field-wrap">
-      <canvas id="field" width="1080" height="2340" aria-label="棒球比賽畫面：按住拖曳瞄準，放開揮棒或投球；按住不放選球"></canvas>
+      <canvas id="field" width="1080" height="1920" aria-label="棒球比賽畫面：按住拖曳瞄準，放開揮棒或投球；按住不放選球"></canvas>
 
       <div class="hud hud-bases" aria-label="壘包狀態">
         <div class="mini-diamond">
@@ -1018,11 +1018,11 @@ function decideCpuSwing(pitch){
 
 /* ---------------- 打擊判定（重疊模型：球圓 A 與游標圓 B 的重疊百分比） ----------------
    座標只有一套：好球帶正規化座標 (tx/ty、cursor.x/y，±1 = 好球帶邊緣)
-   經 zoneToScreen 換成畫面座標 (720×1560 邏輯畫布)；手指輸入經
+   經 zoneToScreen 換成畫面座標 (720×動態高度 邏輯畫布，依裝置寬高比等比滿版)；手指輸入經
    screenToZone 用同組常數反換回來。球的畫面位置、游標畫面中心、
    判定距離三者共用這個映射，canvas 顯示縮放/DPR 只影響
    pointerToView 的 client→邏輯換算，不進判定。 */
-var ZONE_CX = 360, ZONE_CY = 1120, ZONE_SX = 95, ZONE_SY = 170;
+var ZONE_CX = 335, ZONE_CY = 920, ZONE_SX = 92, ZONE_SY = 150;
 var CURSOR_LIFT = 120;   // 觸控時游標在手指上方 120 邏輯像素：不被手指擋住，也不會瞄中央變瞄上緣
 var CURSOR_ZONE_LIMIT = 1.4;   // B 錨點（游標中心）限制在好球帶框（±1）＋0.4 邊距內：
                                // 邊角球、框邊外一點的球仍打得到，拖出框外停在邊上不跳動
@@ -1746,15 +1746,75 @@ document.addEventListener("keyup", function(e){
    投球：按住拖曳瞄準（預覽軌跡）→ 放開開始投球 → 手臂最高點點畫面放球 */
 var canvas = $("field");
 var ctx = canvas.getContext("2d");
-var VIEW_W = 720, VIEW_H = 1560;
+/* 滿版等比畫布：寬固定 720，高依裝置寬高比動態（960–1600）。
+   禁止非等比拉伸——圓是正圓、人物等比、文字不變形；
+   版面元素依 LAY 錨點重新排版，不是把舊畫面拉寬。 */
+var VIEW_W = 720, VIEW_H = 1280;
 var activePointerId = null;
-var VIEW_SX = 1.40, VIEW_SY = 0.82; /* 畫面放寬：球場橫向拉開、縱向壓一點，寬寬的可愛版；觸控換算共用這組常數 */
+var LAY = {};
+function updateLayout(){
+  var H = VIEW_H;
+  LAY.crowdH = clamp(Math.round(H*0.27), 300, 400);
+  LAY.wallY = LAY.crowdH;
+  LAY.grassY = LAY.wallY + 28;
+  LAY.dirtY = LAY.grassY + 58;
+  LAY.pitcherY = LAY.dirtY + 118;          // 投手腳底
+  LAY.pitcherSize = clamp(Math.round(H*0.185), 200, 248);
+  LAY.homeY = H - 150;                     // 本壘板中心
+  LAY.batterX = 525; LAY.batterSize = clamp(Math.round(H*0.29), 300, 390); LAY.batterBottom = H - 8;
+  LAY.stampY = Math.round(H*0.48);
+  ZONE_CX = 335; ZONE_CY = H - 360; ZONE_SX = 92; ZONE_SY = 150;
+  /* 守備鑽石：壘間距固定 340 邏輯像素（傳球判定時間不變），整體依高度錨定 */
+  LAY.fieldHomeY = H - 190;
+  LAY.fieldCenterY = LAY.fieldHomeY - 240;
+  LAY.fieldSecondY = LAY.fieldCenterY - 240;
+  if (typeof FIELD_BASES !== "undefined" && FIELD_BASES){
+    FIELD_BASES[0].x = 600; FIELD_BASES[0].y = LAY.fieldCenterY;
+    FIELD_BASES[1].x = 360; FIELD_BASES[1].y = LAY.fieldSecondY;
+    FIELD_BASES[2].x = 120; FIELD_BASES[2].y = LAY.fieldCenterY;
+    FIELD_BASES[3].x = 360; FIELD_BASES[3].y = LAY.fieldHomeY;
+  }
+  if (typeof BASE_POS !== "undefined" && BASE_POS){
+    BASE_POS[0].y = LAY.fieldCenterY; BASE_POS[1].y = LAY.fieldSecondY;
+    BASE_POS[2].y = LAY.fieldCenterY; BASE_POS[3].y = LAY.fieldHomeY;
+  }
+  if (typeof FIELDER_DEFS !== "undefined" && FIELDER_DEFS){
+    var cy = LAY.fieldCenterY, sy = LAY.fieldSecondY, hy = LAY.fieldHomeY;
+    var pos = {P:[360,cy], C:[360,hy+72], "1B":[578,cy-22], "2B":[452,sy+42],
+               SS:[268,sy+42], "3B":[142,cy-22], LF:[128,Math.max(255,sy-240)], CF:[360,Math.max(215,sy-300)], RF:[592,Math.max(255,sy-240)]};
+    FIELDER_DEFS.forEach(function(d){ if (pos[d.id]){ d.x = pos[d.id][0]; d.y = pos[d.id][1]; } });
+  }
+}
+updateLayout();
+var fieldRectCache = "";
+function resizeField(){
+  var wrap = canvas.parentElement;
+  var r = wrap.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  var key = Math.round(r.width) + "x" + Math.round(r.height);
+  if (key === fieldRectCache) return;
+  fieldRectCache = key;
+  var oldH = VIEW_H;
+  VIEW_H = clamp(Math.round(VIEW_W * r.height / r.width), 960, 1600);
+  canvas.width = 1080; canvas.height = Math.round(VIEW_H * 1.5);
+  updateLayout();
+  var dy = VIEW_H - oldH;
+  if (dy && typeof M !== "undefined" && M){
+    if (M.field){
+      M.field.spot.y += dy;
+      M.field.fielders.forEach(function(fl){ fl.home.y += dy; fl.target.y += dy; });
+    }
+    if (M.batted){ M.batted.from.y += dy; M.batted.to.y += dy; }
+    if (M.contactFx) M.contactFx.y += dy;
+  }
+  if (typeof prerenderBackground === "function") prerenderBackground();
+}
+window.addEventListener("resize", resizeField);
+window.addEventListener("orientationchange", resizeField);
 function pointerToView(e){
   var r = canvas.getBoundingClientRect();
-  var x = (e.clientX-r.left)/r.width*VIEW_W;
-  var y = (e.clientY-r.top)/r.height*VIEW_H;
-  return {x: VIEW_W/2 + (x-VIEW_W/2)/VIEW_SX,
-          y: VIEW_H/2 + (y-VIEW_H/2)/VIEW_SY};
+  return {x:(e.clientX-r.left)/r.width*VIEW_W,
+          y:(e.clientY-r.top)/r.height*VIEW_H};
 }
 function updatePointerTarget(e){
   if (!M || M.over || M.phase === "sim") return;
@@ -1827,28 +1887,29 @@ function startGloveBall(pitch, soundNow){
 }
 /* 投打視角的擊球軌跡（純函數，判定與動畫共用同一套）：
    from＝接觸點（放開當下球的實際位置），不是投球落點，不跳位、不先落地。
-   全壘打 to 在全壘打牆（y 226–252）上方，arc 小到 y 全程單調上升；
+   全壘打 to 在全壘打牆上方，arc 小到 y 全程單調上升；
    滾地球家族 flight=ground 走貼地彈跳；界外往後（畫面下方）飛向看台變大。 */
 function pitchViewFlight(kind, dir, from, flight){
   dir = clamp(dir || 0, -1, 1);
   flight = flight || (kind === "grounder" ? "ground" : kind === "fly" ? "air" : "air");
   var to, arc, dur, hold = 90, r1 = 9;
-  if (kind === "hr"){ to = {x:360+dir*215, y:104}; arc = 90; dur = 1280; hold = 120; r1 = 8; }
-  else if (kind === "triple"){ to = {x:360+dir*250, y:288}; arc = 130; dur = 1080; }
+  var wy = LAY.wallY, py = LAY.pitcherY;
+  if (kind === "hr"){ to = {x:360+dir*215, y:Math.max(90,wy-230)}; arc = 90; dur = 1280; hold = 120; r1 = 8; }
+  else if (kind === "triple"){ to = {x:360+dir*250, y:wy-46}; arc = 130; dur = 1080; }
   else if (kind === "double"){
-    to = {x:360+dir*242, y:flight === "line" ? 372 : 332};
+    to = {x:360+dir*242, y:flight === "line" ? wy+26 : wy-6};
     arc = flight === "line" ? 62 : 115; dur = 1000;
   }
   else if (kind === "single"){
-    if (flight === "ground"){ to = {x:360+dir*205, y:690}; arc = 0; dur = 900; r1 = 13; }
-    else if (flight === "line"){ to = {x:360+dir*222, y:512}; arc = 46; dur = 920; }
-    else { to = {x:360+dir*215, y:492}; arc = 95; dur = 960; }
+    if (flight === "ground"){ to = {x:360+dir*205, y:py+140}; arc = 0; dur = 900; r1 = 13; }
+    else if (flight === "line"){ to = {x:360+dir*222, y:py-38}; arc = 46; dur = 920; }
+    else { to = {x:360+dir*215, y:py-58}; arc = 95; dur = 960; }
   }
   else if (kind === "fly"){
-    if (flight === "pop"){ to = {x:360+dir*130, y:640}; arc = 200; dur = 1100; }
-    else { to = {x:360+dir*190, y:428}; arc = 165; dur = 1080; }
+    if (flight === "pop"){ to = {x:360+dir*130, y:py+90}; arc = 200; dur = 1100; }
+    else { to = {x:360+dir*190, y:wy+104}; arc = 165; dur = 1080; }
   }
-  else if (kind === "grounder"){ to = {x:360+dir*165, y:748}; arc = 0; dur = 880; r1 = 14; }
+  else if (kind === "grounder"){ to = {x:360+dir*165, y:py+198}; arc = 0; dur = 880; r1 = 14; }
   else { /* foul：擦到球皮，球往後飛向看台（畫面下方、變大），不是往場內 */
     to = {x:clamp(from.x + (dir >= 0 ? 1 : -1)*310, 26, 694), y:from.y + 340};
     arc = -46; dur = 620; hold = 55; r1 = 42;
@@ -1912,58 +1973,59 @@ function drawCrowd(y, h){
 }
 function drawBackground(){
   /* 上方觀眾席（外野方向，約畫面上方 28%）；未載入 fallback 綠色外野 */
-  if (!drawCrowd(-280, 720)){
-    var grass0 = ctx.createLinearGradient(0,0,0,440);
+  if (!drawCrowd(0, LAY.crowdH)){
+    var grass0 = ctx.createLinearGradient(0,0,0,LAY.wallY);
     grass0.addColorStop(0,"#57a83e"); grass0.addColorStop(1,"#3f8f34");
-    ctx.fillStyle = grass0; ctx.fillRect(0,-280,VIEW_W,720);
+    ctx.fillStyle = grass0; ctx.fillRect(0,0,VIEW_W,LAY.crowdH);
   }
-  ctx.fillStyle = "#1d5c46"; ctx.fillRect(0,440,VIEW_W,30);          // 全壘打牆
-  ctx.fillStyle = "#ffd873"; ctx.fillRect(0,440,VIEW_W,7);
+  ctx.fillStyle = "#1d5c46"; ctx.fillRect(0,LAY.wallY,VIEW_W,28);    // 全壘打牆
+  ctx.fillStyle = "#ffd873"; ctx.fillRect(0,LAY.wallY,VIEW_W,7);
   /* 牆下外野草地條 */
-  var grass = ctx.createLinearGradient(0,470,0,540);
+  var grass = ctx.createLinearGradient(0,LAY.grassY,0,LAY.dirtY);
   grass.addColorStop(0,"#57a83e"); grass.addColorStop(1,"#3f8f34");
-  ctx.fillStyle = grass; ctx.fillRect(0,470,VIEW_W,70);
+  ctx.fillStyle = grass; ctx.fillRect(0,LAY.grassY,VIEW_W,LAY.dirtY-LAY.grassY);
   ctx.fillStyle = "rgba(255,255,255,.08)";
-  for (var g=0;g<8;g++) if (g%2===0) ctx.fillRect(g*90,470,90,70);
+  for (var g=0;g<8;g++) if (g%2===0) ctx.fillRect(g*90,LAY.grassY,90,LAY.dirtY-LAY.grassY);
   /* 紅土內野佔滿畫面 */
-  var dirt = ctx.createLinearGradient(0,540,0,VIEW_H);
+  var dirt = ctx.createLinearGradient(0,LAY.dirtY,0,VIEW_H);
   dirt.addColorStop(0,"#d29a5b"); dirt.addColorStop(0.55,"#c98d54"); dirt.addColorStop(1,"#b97e45");
-  ctx.fillStyle = dirt; ctx.fillRect(0,540,VIEW_W,VIEW_H-540+320);
+  ctx.fillStyle = dirt; ctx.fillRect(0,LAY.dirtY,VIEW_W,VIEW_H-LAY.dirtY);
   /* 紅土顆粒質感（固定種子，每次一樣） */
   var seed = 1234567;
   function srand(){ seed = (seed*1103515245 + 12345) % 2147483648; return seed/2147483648; }
   for (var i=0;i<900;i++){
-    var x = srand()*VIEW_W, y = 544 + srand()*(VIEW_H-548+300), r = 1.5 + srand()*2.6;
+    var x = srand()*VIEW_W, y = LAY.dirtY+4 + srand()*(VIEW_H-LAY.dirtY-8), r = 1.5 + srand()*2.6;
     ctx.fillStyle = srand() < 0.5 ? "rgba(122,74,34,.20)" : "rgba(255,230,190,.18)";
     ctx.fillRect(x, y, r, r);
   }
   /* 內野弧線與邊線 */
   ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.ellipse(360,1396,450,770,0,Math.PI*1.18,Math.PI*1.82); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(360,LAY.homeY,450,Math.max(420,LAY.homeY-LAY.dirtY),0,Math.PI*1.18,Math.PI*1.82); ctx.stroke();
   ctx.strokeStyle = "rgba(255,255,255,.92)"; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.moveTo(360,1396); ctx.lineTo(-90,700); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(360,1396); ctx.lineTo(810,700); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(360,LAY.homeY); ctx.lineTo(-90,LAY.dirtY+170); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(360,LAY.homeY); ctx.lineTo(810,LAY.dirtY+170); ctx.stroke();
   /* 投手丘 */
   ctx.fillStyle = "#dda868";
-  ctx.beginPath(); ctx.ellipse(360,588,165,48,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(360,LAY.pitcherY-8,165,48,0,0,Math.PI*2); ctx.fill();
   ctx.fillStyle = "rgba(122,74,34,.25)";
-  ctx.beginPath(); ctx.ellipse(360,596,165,40,0,0,Math.PI); ctx.fill();
-  ctx.fillStyle = "#ffffff"; ctx.fillRect(328,570,64,9);
+  ctx.beginPath(); ctx.ellipse(360,LAY.pitcherY,165,40,0,Math.PI); ctx.fill();
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(328,LAY.pitcherY-26,64,9);
   /* 本壘周圍與打擊區 */
   ctx.fillStyle = "#dda868";
-  ctx.beginPath(); ctx.ellipse(360,1430,250,104,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(360,LAY.homeY+34,250,104,0,0,Math.PI*2); ctx.fill();
   ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 5;
-  rr(192,1246,116,172,4); ctx.stroke();
-  rr(412,1246,116,172,4); ctx.stroke();
+  rr(180,LAY.homeY-150,116,164,4); ctx.stroke();
+  rr(424,LAY.homeY-150,116,164,4); ctx.stroke();
   /* 本壘板 */
   ctx.fillStyle = "#ffffff";
-  ctx.beginPath(); ctx.moveTo(328,1382); ctx.lineTo(392,1382); ctx.lineTo(392,1412);
-  ctx.lineTo(360,1438); ctx.lineTo(328,1412); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(328,LAY.homeY-14); ctx.lineTo(392,LAY.homeY-14); ctx.lineTo(392,LAY.homeY+16);
+  ctx.lineTo(360,LAY.homeY+42); ctx.lineTo(328,LAY.homeY+16); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = "rgba(90,60,30,.5)"; ctx.lineWidth = 3; ctx.stroke();
 }
 var bgCanvas = document.createElement("canvas");
-bgCanvas.width = 1080; bgCanvas.height = 2340;
+bgCanvas.width = 1080; bgCanvas.height = 1920;
 function prerenderBackground(){
+  bgCanvas.width = 1080; bgCanvas.height = Math.round(VIEW_H * 1.5);
   var mainCtx = ctx;
   ctx = bgCanvas.getContext("2d");
   ctx.setTransform(1.5,0,0,1.5,0,0);
@@ -1974,10 +2036,10 @@ prerenderBackground();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(prerenderBackground);
 
 
-var BASE_POS = [{x:642,y:846},{x:392,y:478},{x:135,y:650},{x:360,y:806}]; // 一壘方向（傳球用）
+var BASE_POS = [{x:600,y:850},{x:360,y:610},{x:120,y:850},{x:360,y:1090}]; // 一/二/三/本（與 FIELD_BASES 同步錨點）
 function basePathPoint(from, to, t){
   /* from: -1=本壘(打者) 0/1/2=一二三壘；to: 0/1/2/3=一二三本 */
-  var pts = [{x:360,y:838}, BASE_POS[0], BASE_POS[1], BASE_POS[2], BASE_POS[3]];
+  var pts = [{x:360,y:LAY.fieldHomeY}, BASE_POS[0], BASE_POS[1], BASE_POS[2], BASE_POS[3]];
   var startIdx = from + 1, endIdx = to + 1;
   if (endIdx <= startIdx) return pts[startIdx];
   var total = 0, segs = [];
@@ -2052,7 +2114,7 @@ function drawSprite(idx, cx, bottomY, size, hue, flip){
   ctx.globalCompositeOperation = "source-over";
   if ("filter" in ctx) ctx.filter = "none";
   ctx.translate(cx, bottomY);
-  ctx.scale((flip?-1:1)/VIEW_SX, 1/VIEW_SY);
+  ctx.scale(flip?-1:1, 1);   /* 等比：只翻面，不拉伸 */
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(tintedSheet(hue), (idx%4)*128, Math.floor(idx/4)*128, 128, 128,
                 -size/2, -size, size, size);
@@ -2068,16 +2130,16 @@ function drawPitcher(now){
   if (M.phase === "windup") windup = clamp((now-M.pitcherAnim)/540, 0, 1);
   if (M.phase === "pitching" && M.pitch) throwing = clamp((now-M.pitch.start)/220, 0, 1);
   ctx.fillStyle = "rgba(0,0,0,.22)";
-  ctx.beginPath(); ctx.ellipse(360,592,52,10,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(360,LAY.pitcherY-4,52,10,0,0,Math.PI*2); ctx.fill();
   var idx = throwing > 0.15 ? 3 : 2;
   var bob = Math.sin(Math.min(windup,1)*Math.PI)*6;
-  if (!drawSprite(idx, 360, 596-bob, 248, hue, false)){
-    circle(360,520,40,"#1d6fb8");
+  if (!drawSprite(idx, 360, LAY.pitcherY-bob, LAY.pitcherSize, hue, false)){
+    circle(360,LAY.pitcherY-76,40,"#1d6fb8");
   }
   var nearTop = M.phase === "release" && Math.abs(now-M.releaseStart-RELEASE_IDEAL) <= releasePerfectWindow(M.level);
-  if (nearTop) circle(408,452,20,"rgba(255,216,115,.55)");
+  if (nearTop) circle(408,LAY.pitcherY-144,20,"rgba(255,216,115,.55)");
   if (M.phase === "ready" || M.phase === "release" || M.phase === "windup"){
-    drawBallShape(408,446,8,now/90);
+    drawBallShape(408,LAY.pitcherY-150,8,now/90);
   }
 }
 function drawBatter(now){
@@ -2086,12 +2148,12 @@ function drawBatter(now){
   var idle = Math.sin(now/480)*3;
   var swingT = M.swingAnim ? clamp((now-M.swingAnim)/(M.swingDur || 290), 0, 1) : 1;
   ctx.fillStyle = "rgba(0,0,0,.25)";
-  ctx.beginPath(); ctx.ellipse(512,1545,104,16,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(LAY.batterX,VIEW_H-14,104,16,0,0,Math.PI*2); ctx.fill();
   var idx = swingT < 1 ? 1 : 0;
   var lunge = swingT < 1 ? Math.sin(swingT*Math.PI)*18 : 0;
-  /* 打者縮小並往左收：右側不被裁掉，也不蓋住好球帶右半 */
-  if (!drawSprite(idx, 512-lunge, 1552+idle*0.35, 408, hue, false)){
-    circle(512,1320,82,"#1d6fb8");
+  /* 打者右下前景、等比不變形；好球帶框畫在其上層 */
+  if (!drawSprite(idx, LAY.batterX-lunge, LAY.batterBottom+idle*0.35, LAY.batterSize, hue, false)){
+    circle(LAY.batterX,VIEW_H-240,82,"#1d6fb8");
   }
 }
 
@@ -2111,7 +2173,7 @@ function pitchBallPos(pitch, t){
   var brkScale = (0.55 + currentPitcher().brk/90) * (0.82 + 0.09*(pitch.level||1));
   var preX = pitch.tx - type.breakX*brkScale;
   var preY = pitch.ty - type.breakY*brkScale;
-  var start = {x:396, y:518};
+  var start = {x:396, y:LAY.pitcherY-78};
   var preEnd = zoneToScreen(preX, preY);
   var end = zoneToScreen(pitch.tx, pitch.ty);
   var ease = Math.pow(Math.max(t,0), 1.12);
@@ -2188,7 +2250,7 @@ function drawZoneAndCursor(now){
     if (!M.tutorialDone && M.heroPA === 1 && !M.holding){
       var cyc = (now % 2400) / 2400;
       var gx = 300 + Math.sin(cyc*Math.PI*2)*86;
-      var gy = 1380 + Math.cos(cyc*Math.PI*2)*30;
+      var gy = ZONE_CY + 250 + Math.cos(cyc*Math.PI*2)*30;
       var fade = cyc > 0.82 ? 1-(cyc-0.82)/0.18 : 1;
       ctx.save(); ctx.globalAlpha = 0.85*fade;
       circle(gx,gy,30,"rgba(255,255,255,.35)");
@@ -2259,7 +2321,7 @@ function drawBallAndEffects(now){
     }
     var pos = pitchBallPos(M.pitch, t);
     ctx.fillStyle = "rgba(0,0,0,.18)";
-    ctx.beginPath(); ctx.ellipse(pos.x, 1462, pos.r*0.9, pos.r*0.32, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(pos.x, LAY.homeY+66, pos.r*0.9, pos.r*0.32, 0, 0, Math.PI*2); ctx.fill();
     drawBallShape(pos.x, pos.y, pos.r, now/70);
     /* 球進可擊球區（半徑夠大）出現光圈：現在蓋住球放開就打得到 */
     if (isBatting() && pos.r >= HITTABLE_BALL_R){
@@ -2362,7 +2424,7 @@ function drawStamp(now){
     if (age < 900){
       var scale = age < 140 ? 1.6-(age/140)*0.6 : 1;
       ctx.save();
-      ctx.translate(360, 756); ctx.rotate(-0.06); ctx.scale(scale,scale);
+      ctx.translate(360, LAY.stampY); ctx.rotate(-0.06); ctx.scale(scale,scale);
       ctx.globalAlpha = age > 680 ? 1-(age-680)/220 : 1;
       ctx.textAlign = "center";
       var fontPx = 42;
@@ -2390,7 +2452,7 @@ function updateMiniRunners(now){
       if (mv.from < 0 && M.field.kind === "fly") return; // 飛球打者不算壘上跑者
       var pos = fieldRunnerPos(M.field, mv, now);
       shown.push({x:clamp((pos.x-120)/480*76+12,4,96),
-                  y:clamp((1180-pos.y)/480*76+12,4,96), hero:mv.isHero});
+                  y:clamp((LAY.fieldHomeY-pos.y)/480*76+12,4,96), hero:mv.isHero});
     });
   } else if (M && M.runnerMoves && M.batted){
     var t = clamp((now-M.batted.at)/M.batted.dur, 0, 1);
@@ -2420,19 +2482,20 @@ function updateMiniRunners(now){
    守備：野手接到球後點壘包傳球；進攻：點跑者多衝一個壘
    判定 = 傳球飛行時間 vs 跑者剩餘距離/速度，反應時間也算進去
    ================================================================ */
-var FIELD_BASES = [{x:600,y:940},{x:360,y:700},{x:120,y:940},{x:360,y:1180}]; // 一/二/三/本
+var FIELD_BASES = [{x:600,y:850},{x:360,y:610},{x:120,y:850},{x:360,y:1090}]; // 一/二/三/本（updateLayout 依畫布高度錨定）
 var FIELD_BASE_NAMES = ["一壘","二壘","三壘","本壘"];
 var FIELDER_DEFS = [
-  {id:"P",  label:"投", x:360, y:940},
-  {id:"C",  label:"捕", x:360, y:1252},
-  {id:"1B", label:"一", x:578, y:918},
-  {id:"2B", label:"二", x:452, y:742},
-  {id:"SS", label:"游", x:268, y:742},
-  {id:"3B", label:"三", x:142, y:918},
-  {id:"LF", label:"左", x:128, y:452},
-  {id:"CF", label:"中", x:360, y:356},
-  {id:"RF", label:"右", x:592, y:452}
+  {id:"P",  label:"投", x:360, y:850},
+  {id:"C",  label:"捕", x:360, y:1162},
+  {id:"1B", label:"一", x:578, y:828},
+  {id:"2B", label:"二", x:452, y:652},
+  {id:"SS", label:"游", x:268, y:652},
+  {id:"3B", label:"三", x:142, y:828},
+  {id:"LF", label:"左", x:128, y:370},
+  {id:"CF", label:"中", x:360, y:310},
+  {id:"RF", label:"右", x:592, y:370}
 ];
+updateLayout();   // FIELD_BASES/FIELDER_DEFS 就緒後套用目前畫布高度的錨點
 var fieldTipShown = false, fieldHintDone = false;
 var FIELDER_NAMES = {P:"投手",C:"捕手","1B":"一壘手","2B":"二壘手",SS:"游擊手","3B":"三壘手",
                      LF:"左外野手",CF:"中外野手",RF:"右外野手"};
@@ -2460,29 +2523,30 @@ function landingDescription(kind, dir, flight){
   return side + "外野上空";                                            // fly
 }
 /* 全場視角軌跡（純函數）：落點 spot 由結果＋flight 決定，
-   所有場內結果的落點都在全壘打牆（圓心本壘、半徑約 888）內側，
+   所有場內結果的落點都在全壘打牆內側，
    只有全壘打越牆（走投打視角，不進全場視角） */
 function fieldFlight(kind, dir, flight){
   dir = clamp(dir || 0, -1, 1);
   flight = flight || (kind === "grounder" ? "ground" : "air");
+  var cy = LAY.fieldCenterY, sy = LAY.fieldSecondY;
   if (kind === "grounder")
-    return {spot:{x:360+dir*205, y:838}, flightDur:1600, simSec:2.2, arc:0, flight:flight};
+    return {spot:{x:360+dir*205, y:cy-102}, flightDur:1600, simSec:2.2, arc:0, flight:flight};
   if (kind === "single"){
     if (flight === "ground")
-      return {spot:{x:360+dir*235, y:648}, flightDur:2300, simSec:3.1, arc:0, flight:flight};
+      return {spot:{x:360+dir*235, y:sy-52}, flightDur:2300, simSec:3.1, arc:0, flight:flight};
     if (flight === "line")
-      return {spot:{x:360+dir*230, y:540}, flightDur:2300, simSec:3.1, arc:52, flight:flight};
-    return {spot:{x:360+dir*228, y:528}, flightDur:2300, simSec:3.1, arc:95, flight:flight};
+      return {spot:{x:360+dir*230, y:sy-160}, flightDur:2300, simSec:3.1, arc:52, flight:flight};
+    return {spot:{x:360+dir*228, y:sy-172}, flightDur:2300, simSec:3.1, arc:95, flight:flight};
   }
   if (kind === "double")
-    return {spot:{x:360+dir*248, y:flight === "line" ? 432 : 408},
+    return {spot:{x:360+dir*248, y:Math.max(215, flight === "line" ? sy-268 : sy-292)},
             flightDur:2500, simSec:3.8, arc:flight === "line" ? 66 : 120, flight:flight};
   if (kind === "triple")
-    return {spot:{x:360+dir*242, y:332}, flightDur:2700, simSec:4.6, arc:135, flight:flight};
+    return {spot:{x:360+dir*242, y:Math.max(205,sy-368)}, flightDur:2700, simSec:4.6, arc:135, flight:flight};
   /* fly：pop 是沖天炮（淺、高），air 是外野飛球 */
   if (flight === "pop")
-    return {spot:{x:360+dir*150, y:560}, flightDur:2600, simSec:3.8, arc:215, flight:flight};
-  return {spot:{x:360+dir*198, y:438}, flightDur:2700, simSec:3.8, arc:165, flight:flight};
+    return {spot:{x:360+dir*150, y:sy-140}, flightDur:2600, simSec:3.8, arc:215, flight:flight};
+  return {spot:{x:360+dir*198, y:Math.max(220,sy-262)}, flightDur:2700, simSec:3.8, arc:165, flight:flight};
 }
 /* 全場視角球的位置（純函數），bt 0–1：
    飛球接殺＝球在空中被接住（終點在地面上方 42，永不落地）；
@@ -3245,30 +3309,31 @@ function drawFieldView(now){
   /* 外野草地（割草條紋） */
   var grass = ctx.createLinearGradient(0,0,0,VIEW_H);
   grass.addColorStop(0,"#4da33c"); grass.addColorStop(0.55,"#439636"); grass.addColorStop(1,"#3a8530");
-  ctx.fillStyle = grass; ctx.fillRect(0,-320,VIEW_W,VIEW_H+640);
+  ctx.fillStyle = grass; ctx.fillRect(0,0,VIEW_W,VIEW_H);
   ctx.fillStyle = "rgba(255,255,255,.07)";
-  for (var g=0;g<8;g++) if (g%2===0) ctx.fillRect(g*90,-320,90,VIEW_H+640);
-  /* 外野牆外觀眾席帶（牆弧頂約 y=275，觀眾席在牆外上方，不蓋鑽石球場） */
-  drawCrowd(-320, 620);
+  for (var g=0;g<8;g++) if (g%2===0) ctx.fillRect(g*90,0,90,VIEW_H);
+  var fhy = LAY.fieldHomeY, fcy = LAY.fieldCenterY, fsy = LAY.fieldSecondY;
+  /* 外野牆外觀眾席帶（牆弧頂約 y=190，觀眾席在牆外上方，不蓋鑽石球場） */
+  drawCrowd(0, Math.max(170, fhy-900));
   /* 全壘打牆 */
   ctx.strokeStyle = "#1d5c46"; ctx.lineWidth = 34;
-  ctx.beginPath(); ctx.arc(360,1180,905,Math.PI*1.22,Math.PI*1.78); ctx.stroke();
+  ctx.beginPath(); ctx.arc(360,fhy,917,Math.PI*1.22,Math.PI*1.78); ctx.stroke();
   ctx.strokeStyle = "#ffd873"; ctx.lineWidth = 7;
-  ctx.beginPath(); ctx.arc(360,1180,888,Math.PI*1.22,Math.PI*1.78); ctx.stroke();
+  ctx.beginPath(); ctx.arc(360,fhy,900,Math.PI*1.22,Math.PI*1.78); ctx.stroke();
   /* 紅土內野菱形 */
   ctx.fillStyle = "#c98d54";
   ctx.beginPath();
-  ctx.moveTo(360,1252); ctx.lineTo(668,940); ctx.lineTo(360,628); ctx.lineTo(52,940);
+  ctx.moveTo(360,fhy+72); ctx.lineTo(668,fcy); ctx.lineTo(360,fsy-72); ctx.lineTo(52,fcy);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = "rgba(122,74,34,.16)";
   for (var i=0;i<130;i++){
-    var sx = 70 + ((i*173)%580), sy = 660 + ((i*211)%560);
-    if (Math.abs(sx-360)/308 + Math.abs(sy-940)/312 < 1) ctx.fillRect(sx,sy,4,4);
+    var sx = 70 + ((i*173)%580), sy2 = fsy-40 + ((i*211)%560);
+    if (Math.abs(sx-360)/308 + Math.abs(sy2-fcy)/312 < 1) ctx.fillRect(sx,sy2,4,4);
   }
   /* 內野草皮 */
   ctx.fillStyle = "#479c38";
   ctx.beginPath();
-  ctx.moveTo(360,1112); ctx.lineTo(532,940); ctx.lineTo(360,768); ctx.lineTo(188,940);
+  ctx.moveTo(360,fhy-68); ctx.lineTo(532,fcy); ctx.lineTo(360,fsy+68); ctx.lineTo(188,fcy);
   ctx.closePath(); ctx.fill();
   /* 壘間紅土跑道 */
   ctx.strokeStyle = "#d29a5b"; ctx.lineWidth = 34; ctx.lineJoin = "round";
@@ -3280,14 +3345,14 @@ function drawFieldView(now){
   ctx.closePath(); ctx.stroke();
   /* 界外線 */
   ctx.strokeStyle = "rgba(255,255,255,.92)"; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.moveTo(360,1180); ctx.lineTo(846,452); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(360,1180); ctx.lineTo(-126,452); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(360,fhy); ctx.lineTo(846,fhy-728); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(360,fhy); ctx.lineTo(-126,fhy-728); ctx.stroke();
   /* 投手丘與本壘圈 */
   ctx.fillStyle = "#dda868";
-  ctx.beginPath(); ctx.ellipse(360,940,62,30,0,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle = "#ffffff"; ctx.fillRect(338,932,44,7);
+  ctx.beginPath(); ctx.ellipse(360,fcy,62,30,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(338,fcy-8,44,7);
   ctx.fillStyle = "#dda868";
-  ctx.beginPath(); ctx.ellipse(360,1186,86,44,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(360,fhy+6,86,44,0,0,Math.PI*2); ctx.fill();
   /* 落點標記 */
   if (f.stage === "flight"){
     var pulse = 1 + Math.sin(now/110)*0.16;
@@ -3301,7 +3366,7 @@ function drawFieldView(now){
     ctx.font = "900 23px 'Noto Sans TC',sans-serif"; ctx.textAlign = "center";
     var lw = ctx.measureText(label).width + 30;
     var lx = clamp(f.spot.x, lw/2+8, VIEW_W-lw/2-8);
-    var ly = Math.max(196, f.spot.y - 86);
+    var ly = Math.max(178, f.spot.y - 86);
     ctx.fillStyle = "rgba(10,24,42,.85)";
     rr(lx-lw/2, ly-30, lw, 44, 12); ctx.fill();
     ctx.strokeStyle = "#ffd873"; ctx.lineWidth = 3.5; rr(lx-lw/2, ly-30, lw, 44, 12); ctx.stroke();
@@ -3430,9 +3495,10 @@ function drawFieldView(now){
 }
 
 function drawScene(now){
-  ctx.setTransform(1.5,0,0,1.5,0,0);
+  resizeField();   // 瀏覽器工具列收放/旋轉時，邏輯高度跟著裝置比例走（等比，不拉伸）
+  var ds = canvas.width / VIEW_W;
+  ctx.setTransform(ds,0,0,ds,0,0);
   ctx.fillStyle = "#3a8530"; ctx.fillRect(0,0,VIEW_W,VIEW_H);
-  ctx.translate(VIEW_W/2, VIEW_H/2); ctx.scale(VIEW_SX, VIEW_SY); ctx.translate(-VIEW_W/2, -VIEW_H/2);
   if (M && M.contactFx && M.contactFx.quality > 0.68){
     var fxAge = now - M.contactFx.at;
     if (fxAge >= 60 && fxAge < 190){
@@ -4857,5 +4923,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.4.2</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.5.0</div></body>
 </html>
