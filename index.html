@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.6.6 -->
+<!-- Version 1.6.7 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -3046,6 +3046,15 @@ function secureFieldBall(){
     /* 沒有跑者要衝壘也要回傳：野手把球傳回二壘，不會站在原地不傳球 */
     f.throwTarget = 1; f.stage = "throw"; f.throwAt = performance.now();
     f.throwDur = clamp(Math.hypot(FIELD_BASES[1].x-f.spot.x, FIELD_BASES[1].y-f.spot.y) * 1.15, 420, 900);
+    /* 回傳二壘不能比回壘跑者先到：球先到壘等著、跑者才回來卻沒判雙殺，
+       看起來就是「接到了人才到沒判出局」。回壘跑者先踏壘，球才到。 */
+    f.moves.forEach(function(mv){
+      if (mv.from < 0) return;
+      var remainPx = Math.abs(fieldRunnerTargetDist(f, mv) - fieldRunnerDist(f, mv, performance.now()));
+      var arrMs = remainPx / (mv.animSpeed || 300) * 1000;
+      if (mv.finalTo === 1 && arrMs > 0)
+        f.throwDur = Math.max(f.throwDur, arrMs * 1.15 + 80);
+    });
     f.finishDeadline = performance.now() + f.throwDur + 950;
     later(function(){ sndGlove(0.7); }, f.throwDur);
     M.previewCount = {balls:M.balls, strikes:M.strikes, outs:Math.min(3, M.outs + 1)};
@@ -3522,15 +3531,24 @@ function resolveFieldDecision(choice, reactionOverride){
     return Math.abs(targetDist - curDist) /
            (mv.animSpeed || (175 + (mv.speed||55)*2.1)) * 1000;
   }
+  /* 被傳球追的那名跑者：目的地＝傳球壘包的人（推進、回壘都算）。
+     揭曉與動畫對齊一律看他，不能看推進最遠的別人——
+     按衝成功時領先跑者先得分、球卻先到衝壘者目的地等著，
+     就會變成「接到了人才到沒判出局」。 */
+  var contested = throwTarget != null ? f.moves.filter(function(mv){
+    return mv.finalTo === throwTarget && !(mv.batterOut && f.kind === "fly");
+  }) : [];
   var judged = null;
   if (verdict && verdict.indexOf("OUT") === 0){
-    judged = f.moves.filter(function(mv){
-      return mv.finalTo === throwTarget && mv.isOut; })[0] || null;
+    judged = contested.filter(function(mv){ return mv.isOut; })[0] ||
+             f.moves.filter(function(mv){ return mv.isOut && mv.finalTo >= 0; })[0] || null;
   } else if (verdict && verdict.indexOf("SAFE") === 0){
-    /* 安全判定看推進最遠的跑者踏壘（傳錯壘多跑、按衝成功、衝本壘得分） */
-    judged = f.moves.filter(function(mv){ return !mv.isOut && mv.finalTo >= 0; })
-                    .sort(function(a,b){ return b.finalTo - a.finalTo ||
-                      (b.finalTo === throwTarget) - (a.finalTo === throwTarget); })[0] || null;
+    var safeContested = contested.filter(function(mv){ return !mv.isOut; });
+    judged = safeContested.sort(function(a,b){ return arrivalMs(b) - arrivalMs(a); })[0] ||
+             f.moves.filter(function(mv){ return !mv.isOut && mv.finalTo >= 0; })
+                    .sort(function(a,b){ return b.finalTo - a.finalTo; })[0] || null;
+  } else {
+    judged = contested.slice().sort(function(a,b){ return arrivalMs(b) - arrivalMs(a); })[0] || null;
   }
   if (relay) judged = relay.runner;   // 轉傳判定看被轉傳刺殺/衝壘的那名跑者
   var judgedArrivalMs = judged ? arrivalMs(judged) : 0;
@@ -3556,21 +3574,47 @@ function resolveFieldDecision(choice, reactionOverride){
     var rTargetDist = fieldRunnerTargetDist(f, relay.runner);
     var rCurDist = fieldRunnerDist(f, relay.runner, performance.now());
     var rRemainPx = Math.max(30, Math.abs(rTargetDist - rCurDist));
-    relay.runner.animSpeed = clamp(rRemainPx / (desiredRunnerMs/1000), 52, 460);
+    relay.runner.animSpeed = clamp(rRemainPx / (desiredRunnerMs/1000), 10, 1200);
     judgedArrivalMs = desiredRunnerMs;
     later(function(){ sndGlove(0.7); }, seg1Dur);          // 中繼野手接球
     later(function(){ sndGlove(0.85); }, totalDur);        // 第二傳到壘
   } else if (throwTarget != null){
     var tp = FIELD_BASES[throwTarget];
     f.throwDur = clamp(Math.hypot(tp.x-f.spot.x, tp.y-f.spot.y) * 1.15, 420, 900);
-    /* 傳球動畫與判定對齊：判出局＝球必須看起來先到壘等跑者；
-       判安全＝跑者必須看起來先到。不能球早早到本壘等著，
-       跑者踏上本壘卻沒跳出局，看起來像判定異常 */
-    if (judged && verdict){
-      if (judged.isOut)
-        f.throwDur = clamp(judgedArrivalMs * 0.82, 120, 4000);
-      else if (verdict.indexOf("SAFE") === 0)
-        f.throwDur = clamp(Math.max(judgedArrivalMs * 1.18, judgedArrivalMs + 80), 160, 4500);
+    /* 傳球動畫與判定對齊（所有路徑，含無 verdict 的標準推進/回壘/叫停）：
+       判出局＝球先到壘等跑者；判安全＝跑者先踏壘、球才到。
+       不能球早早到壘等著，跑者才踏上壘包卻沒跳出局——
+       那正是「接到了人才到沒判出局」。標準推進不被刺殺，
+       所以球要等跑者踏壘後才傳到，不先丟到目的地等他。 */
+    var outContested = contested.filter(function(mv){ return mv.isOut; });
+    var safeContested2 = contested.filter(function(mv){ return !mv.isOut; });
+    function remainPxOf(mv){
+      return Math.abs(fieldRunnerTargetDist(f, mv) - fieldRunnerDist(f, mv, performance.now()));
+    }
+    if (outContested.length){
+      var firstOutArr = Math.min.apply(null, outContested.map(arrivalMs));
+      f.throwDur = clamp(firstOutArr * 0.82, 180, 2600);
+      if (f.throwDur >= firstOutArr - 60){
+        /* 跑者動畫太快、球來不及先到：放慢跑者，球先到才揭曉出局 */
+        var desiredOutMs = f.throwDur / 0.82;
+        outContested.forEach(function(mv){
+          var rp = remainPxOf(mv);
+          if (rp > 5) mv.animSpeed = clamp(rp / (desiredOutMs/1000), 10, 1200);
+        });
+      }
+    } else if (safeContested2.length){
+      var latestSafeArr = Math.max.apply(null, safeContested2.map(arrivalMs));
+      if (latestSafeArr > 2100){
+        /* 跑者動畫太慢：加速到約 2.1 秒踏壘，球隨後到，不拖太久 */
+        safeContested2.forEach(function(mv){
+          var rp = remainPxOf(mv);
+          if (rp > 5 && arrivalMs(mv) > 2100)
+            mv.animSpeed = clamp(rp / 2.1, 10, 1200);
+        });
+        latestSafeArr = Math.max.apply(null, safeContested2.map(arrivalMs));
+      }
+      f.throwDur = Math.max(f.throwDur, latestSafeArr * 1.15 + 80);
+      if (judged && !judged.isOut) judgedArrivalMs = arrivalMs(judged);
     }
     later(function(){ sndGlove(0.85); }, f.throwDur);
   } else f.throwDur = 0;
@@ -3722,7 +3766,7 @@ function relayTapBase(base){
   var remainPx = Math.max(30, Math.abs(fieldRunnerTargetDist(f, mv) -
                                        fieldRunnerDist(f, mv, performance.now())));
   var remainMs = Math.max(260, desired - elapsed);
-  mv.animSpeed = clamp(remainPx / (remainMs/1000), 52, 520);
+  mv.animSpeed = clamp(remainPx / (remainMs/1000), 10, 1200);
   relay.desiredRunnerMs = elapsed + remainMs;
   f.revealDelay = relay.firstOut ? relay.totalDur : relay.desiredRunnerMs;
   f.runnerWaitMs = Math.max(f.runnerWaitMs || 0, relay.desiredRunnerMs);
@@ -5527,5 +5571,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.6</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.7</div></body>
 </html>
