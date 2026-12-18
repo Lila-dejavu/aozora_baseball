@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.3.7 -->
+<!-- Version 1.3.8 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -2298,7 +2298,7 @@ function updateMiniRunners(now){
   var shown = [];
   if (M && M.phase === "field" && M.field){
     M.field.moves.forEach(function(mv){
-      if (mv.isOut && M.field.resolved) return;      // 已出局的跑者不再顯示
+      if (mv.isOut && M.field.resolved && M.field.revealAt && now >= M.field.revealAt) return;  // 揭曉（球/跑者到壘）後才移除，不提前劇透出局
       if (mv.from < 0 && M.field.kind === "fly") return; // 飛球打者不算壘上跑者
       var pos = fieldRunnerPos(M.field, mv, now);
       shown.push({x:clamp((pos.x-120)/480*76+12,4,96),
@@ -2921,54 +2921,89 @@ function resolveFieldDecision(choice, reactionOverride){
   f.throwTarget = throwTarget;
   f.stage = throwTarget != null ? "throw" : "settle";
   f.throwAt = performance.now();
+  /* 判定揭曉時機（使用者定案）：系統可以先算好結果安排動畫，
+     但畫面揭曉不得早於球/跑者到達壘包的時刻——球先到壘，
+     球到壘那一刻才跳 OUT；跑者先到，跑者踏壘那一刻才跳 SAFE；
+     接殺在球進手套那一刻揭曉（secureFieldBall 已處理打者出局）。
+     banner、印章、出局燈、歡呼聲全部等到揭曉時刻，不提前劇透。 */
+  function arrivalMs(mv){
+    /* 跑者動畫還要多久才到最終壘包（回壘也算：距離取絕對值） */
+    if (!mv || mv.finalTo < 0) return 0;
+    var targetDist = fieldRunnerTargetDist(f, mv);
+    var curDist = fieldRunnerDist(f, mv, performance.now());
+    return Math.abs(targetDist - curDist) /
+           (mv.animSpeed || (175 + (mv.speed||55)*2.1)) * 1000;
+  }
+  var judged = null;
+  if (verdict && verdict.indexOf("OUT") === 0){
+    judged = f.moves.filter(function(mv){
+      return mv.finalTo === throwTarget && mv.isOut; })[0] || null;
+  } else if (verdict && verdict.indexOf("SAFE") === 0){
+    /* 安全判定看推進最遠的跑者踏壘（傳錯壘多跑、按衝成功、衝本壘得分） */
+    judged = f.moves.filter(function(mv){ return !mv.isOut && mv.finalTo >= 0; })
+                    .sort(function(a,b){ return b.finalTo - a.finalTo ||
+                      (b.finalTo === throwTarget) - (a.finalTo === throwTarget); })[0] || null;
+  }
+  var judgedArrivalMs = judged ? arrivalMs(judged) : 0;
   if (throwTarget != null){
     var tp = FIELD_BASES[throwTarget];
     f.throwDur = clamp(Math.hypot(tp.x-f.spot.x, tp.y-f.spot.y) * 1.15, 420, 900);
     /* 傳球動畫與判定對齊：判出局＝球必須看起來先到壘等跑者；
        判安全＝跑者必須看起來先到。不能球早早到本壘等著，
        跑者踏上本壘卻沒跳出局，看起來像判定異常 */
-    var judged = f.moves.filter(function(mv){
-      return mv.finalTo === throwTarget && mv.isOut; })[0]
-      || f.moves.filter(function(mv){
-        return mv.finalTo === throwTarget && !mv.isOut; })[0];
     if (judged && verdict){
-      var remainPxJ = Math.max(0, fieldPathLength(judged.from, judged.finalTo) -
-                                  fieldRunnerDist(f, judged, performance.now()));
-      var remainMsJ = remainPxJ / (judged.animSpeed || (175 + (judged.speed||55)*2.1)) * 1000;
       if (judged.isOut)
-        f.throwDur = clamp(remainMsJ * 0.82, 350, 2600);
+        f.throwDur = clamp(judgedArrivalMs * 0.82, 120, 4000);
       else if (verdict.indexOf("SAFE") === 0)
-        f.throwDur = clamp(remainMsJ * 1.18, 420, 2800);
+        f.throwDur = clamp(Math.max(judgedArrivalMs * 1.18, judgedArrivalMs + 80), 160, 4500);
     }
     later(function(){ sndGlove(0.85); }, f.throwDur);
   } else f.throwDur = 0;
-  setBanner(banner, verdict && verdict.indexOf("OUT") === 0 ? (f.defense ? "good" : "hot")
-                   : verdict ? (f.defense ? "hot" : "good") : "");
-  /* 出局燈立刻預覽，不等結算 */
-  var outsAddNow = f.moves.filter(function(mv){ return mv.isOut; }).length;
-  M.previewCount = {balls:M.balls, strikes:M.strikes,
-                    outs:Math.min(3, M.outs + outsAddNow)};
-  /* 等跑者真的跑到判定壘包才結算/跳印章：動畫與結果同一個壘 */
-  var runnerWait = 0, nowMs = performance.now();
+  /* 所有跑者都到最終壘包要多久（結算與無 verdict 揭曉用） */
+  var runnerWaitMs = 0;
   f.moves.forEach(function(mv){
-    if (mv.finalTo < 0) return;
-    var remainPx = Math.max(0, fieldPathLength(mv.from, mv.finalTo) -
-                               fieldRunnerDist(f, mv, nowMs));
-    var sec = remainPx / (mv.animSpeed || (175 + (mv.speed||55)*2.1));
-    if (sec > runnerWait) runnerWait = sec;
+    var ms = arrivalMs(mv);
+    if (ms > runnerWaitMs) runnerWaitMs = ms;
   });
-  /* OUT 印章在球到壘那一刻跳（球先到＝刺殺），不等跑者慢慢跑完；
-     SAFE 印章等跑者真的踏上壘包 */
-  var stampDelay = verdict && verdict.indexOf("OUT") === 0
-    ? Math.max(120, f.throwDur - 60)
-    : Math.max(120, f.throwDur - 120, runnerWait*1000 - 180);
-  if (verdict) later(function(){
-    if (M && M.field === f) showStamp(verdict, verdict.indexOf("OUT") === 0 ? "#d93a2b" : "#1e8a4c");
-  }, stampDelay);
-  if (!f.defense && verdict && verdict.indexOf("SAFE") === 0) sndCheer(false);
-  if (f.defense && verdict && verdict.indexOf("OUT") === 0) sndCheer(false);
+  /* 揭曉時刻：OUT＝球到壘；SAFE＝跑者踏壘；無 verdict（擋住停壘/
+     叫停回壘/保守推進）＝球與跑者都到位才揭曉最終位置 */
+  var revealDelay = verdict && verdict.indexOf("OUT") === 0 ? f.throwDur
+                  : verdict && verdict.indexOf("SAFE") === 0 ? judgedArrivalMs
+                  : Math.max(f.throwDur, runnerWaitMs);
+  f.revealAt = performance.now() + revealDelay;
+  f.revealDelay = revealDelay;
+  /* 揭曉前只給中性過場訊息，不寫結果。飛球接殺的打者出局
+     在球進手套這一刻已經成立，可以先說；跑者觸壘衝壘的
+     結果要等到壘才揭曉。 */
+  var throwName = throwTarget != null ? FIELD_BASE_NAMES[throwTarget] : "";
+  var interim = f.kind === "fly"
+    ? "接殺！打者出局。野手把球傳向" + throwName + "，壘上跑者移動中…"
+    : f.kind === "grounder"
+    ? FIELDER_NAMES[f.chaser.id] + "接到球，傳向" + throwName + "！跑者衝壘中…"
+    : FIELDER_NAMES[f.chaser.id] + "撿到球，傳向" + throwName + "！跑者推進中…";
+  if (throwTarget == null) interim = FIELDER_NAMES[f.chaser.id] + "接到球了，跑者推進中…";
+  setBanner(interim, "");
+  /* 出局燈分段更新：飛球接殺的打者出局在進手套這一刻先亮，
+     傳壘刺殺/封殺的出局等球到壘揭曉才亮，不提前劇透 */
+  var catchOuts = f.kind === "fly" ? 1 : 0;
+  M.previewCount = {balls:M.balls, strikes:M.strikes,
+                    outs:Math.min(3, M.outs + catchOuts)};
+  var outsAddNow = f.moves.filter(function(mv){ return mv.isOut; }).length;
+  later(function(){
+    if (!M || M.field !== f) return;
+    setBanner(banner, verdict && verdict.indexOf("OUT") === 0 ? (f.defense ? "good" : "hot")
+                     : verdict ? (f.defense ? "hot" : "good") : "");
+    M.previewCount = {balls:M.balls, strikes:M.strikes,
+                      outs:Math.min(3, M.outs + outsAddNow)};
+    if (verdict) showStamp(verdict, verdict.indexOf("OUT") === 0 ? "#d93a2b" : "#1e8a4c");
+    if (!f.defense && verdict && verdict.indexOf("SAFE") === 0) sndCheer(false);
+    if (f.defense && verdict && verdict.indexOf("OUT") === 0) sndCheer(false);
+    updateHUD();
+  }, revealDelay);
   updateHUD(); renderControls();
-  var finishMs = Math.min(4600, Math.max(f.throwDur + 780, runnerWait*1000 + 420));
+  /* 結算（得分/壘上狀態進 HUD）不得早於揭曉，也不得早於跑者到位；
+     不再用 4600ms 上限截斷，避免長距離推進時提前結算劇透 */
+  var finishMs = Math.max(f.throwDur + 780, runnerWaitMs + 420, revealDelay + 650);
   f.finishDeadline = performance.now() + finishMs;
   later(finishFieldPlay, finishMs);
 }
@@ -4733,5 +4768,5 @@ $("btn-reset-save").addEventListener("click", function(){
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.3.7</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.3.8</div></body>
 </html>
