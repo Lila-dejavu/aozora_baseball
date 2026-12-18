@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.6.5 -->
+<!-- Version 1.6.6 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -1584,9 +1584,8 @@ if (result.hitCredited) pf.h++;
       atBatOver = true; extraOuts = 1;
       setBanner("三振出局！"+batter.name+" 被解決了。", team==="us" ? "hot" : "good");
       pushLog(batter.name+" 三振出局！");
-      currentPitcher().k++;
+      currentPitcher().k++;   /* 我方投球時 currentPitcher 就是 usPitcher，只加這一次 */
       if (batter.isHero){ M.heroBat.ab++; M.heroBat.so++; }
-      if (M.usPitcher.isHero && team==="them") M.usPitcher.k++;
       if (team==="them") sndStrikeout(); else sndGroan();
     }
   } else if (result.kind === "foul"){
@@ -1641,7 +1640,7 @@ pf2.h++; if (result.bases === 4) pf2.hr++;
   M.pendingAdvance = null;
   updateHUD();
 
-  if (atBatOver) later(afterInteractivePA, 420);
+  if (atBatOver) later(afterInteractivePA, M.outs >= 3 ? 1100 : 420);
   else later(readyNextPitch, 300);
 }
 
@@ -2786,6 +2785,26 @@ function landingDescription(kind, dir, flight){
   if (kind === "triple") return side + "外野牆邊";
   return side + "外野上空";                                            // fly
 }
+/* 落點標籤以實際接球野手為準：dir 門檻與最近野手不一致時
+   （例如打向右中外野、最近的是中外野手），標籤跟著野手走，
+   追球標籤/接球標籤/公告三處才不會互相矛盾 */
+function landingForChaser(kind, dir, flight, chaserId){
+  if (kind === "fly"){
+    if (chaserId === "LF") return "左外野上空";
+    if (chaserId === "CF") return "中外野上空";
+    if (chaserId === "RF") return "右外野上空";
+    return FIELDER_NAMES[chaserId] + "上空";
+  }
+  if ((kind === "single" || kind === "double" || kind === "triple") && flight !== "ground"){
+    var side = chaserId === "LF" ? "左" : chaserId === "RF" ? "右" : chaserId === "CF" ? "中" : null;
+    if (side){
+      if (kind === "single") return side + "外野前方";
+      if (kind === "double") return side === "中" ? "中外野深處" : side + "中外野的空檔";
+      return side + "外野牆邊";
+    }
+  }
+  return landingDescription(kind, dir, flight);
+}
 /* 全場視角軌跡（純函數）：落點 spot 由結果＋flight 決定，
    所有場內結果的落點都在全壘打牆內側，
    只有全壘打越牆（走投打視角，不進全場視角） */
@@ -2983,7 +3002,7 @@ function startFieldPlay(outcome, batter, dir, pitch, noteLabel){
     candidate:candidate, lead:lead, decisionAt:0, queued:null, resolved:false,
     runChoice:null, secureAt:0,
     throwTarget:null, throwAt:0, throwDur:0, verdict:null, hitCredited:outcome.bases>=1,
-    landing:landingDescription(kind, dir, ff.flight),
+    landing:landingForChaser(kind, dir, ff.flight, chaser.id),
     basesHit:outcome.bases
   };
   moves.forEach(function(mv){
@@ -2997,9 +3016,11 @@ function startFieldPlay(outcome, batter, dir, pitch, noteLabel){
   setBanner(defense ? "對方把球打向" + land + "了！你的野手正在追球，先點好要傳的壘包，接到球立刻傳（沒點就自動傳正確壘）。"
                     : "你把球打向" + land + "了！" +
                       (noteLabel ? "（" + noteLabel + "）" : "") +
-                      (kind === "grounder"
-                        ? "打者衝一壘。球飛行中先按好下方「衝！」全力衝刺或「停！回壘」叫其他跑者回來，野手接到球立刻判定。"
-                        : "飛球在空中，跑者先走到一半。下方「停！回壘／衝！」要在接殺前先按好，接殺瞬間立刻判定，沒按就回壘。"),
+                      (ff.flight === "ground"
+                        ? "滾地球在地面滾動，跑者推進中。球飛行中先按好下方「衝！」多衝一個壘或「停！回壘」叫跑者停下，野手接到球立刻判定。"
+                        : kind === "fly"
+                        ? "飛球在空中，跑者先走到一半。下方「停！回壘／衝！」要在接殺前先按好，接殺瞬間立刻判定，沒按就回壘。"
+                        : "球在空中飛向外野，跑者推進中。下方「停！回壘／衝！」要在野手接到球前先按好，接到球立刻判定。"),
             defense ? "hot" : "good");
   updateHUD(); renderControls();
   if (outcome.bases >= 1 && ff.flight !== "ground")
@@ -3653,6 +3674,8 @@ function finishFieldPlay(){
                 hitCredited:f.hitCredited, basesHit:f.basesHit,
                 text:"球打向" + f.landing + "。" + (f.bannerText || f.outcome.text)};
   M.phase = "result";
+  M.bases = newBases;   /* 結算當下就更新壘況，小圖與文字不延遲（applyResult 再設一次同值） */
+  updateHUD();
   renderControls();
   later(function(){ applyResult(result); }, 260);
 }
@@ -5283,7 +5306,7 @@ function afterInteractivePA(){
   if (M.half === "bottom" && M.inning >= M.totalInnings && M.score.them > M.score.us){
     endGame(); return;                                            // 再見分
   }
-  if (M.outs >= 3){ later(endHalf, 500); return; }
+  if (M.outs >= 3){ updateHUD(); later(endHalf, 1300); return; }   /* 第3出局亮滿3點停留一下再換邊 */
   later(setupInteractivePA, 450);
 }
 function endHalf(){
@@ -5474,11 +5497,12 @@ function updateHUD(){
   var pvCount = M.previewCount || M;
   dots("dots-b", 3, Math.min(pvCount.balls,3), "on-b");
   dots("dots-s", 2, Math.min(pvCount.strikes,2), "on-s");
-  dots("dots-o", 2, Math.min(pvCount.outs,2), "on-o");
+  dots("dots-o", 3, Math.min(pvCount.outs,3), "on-o");
   var on = [];
-  if (M.bases[0]) on.push("一");
-  if (M.bases[1]) on.push("二");
-  if (M.bases[2]) on.push("三");
+  var basesNow = (M.phase === "result" && M.pendingAdvance) ? M.pendingAdvance.newBases : M.bases;
+  if (basesNow[0]) on.push("一");
+  if (basesNow[1]) on.push("二");
+  if (basesNow[2]) on.push("三");
   $("bases-txt").textContent = on.length === 3 ? "滿壘！"
                              : on.length ? on.join("") + "壘有人" : "壘上無人";
   var b = currentBatter(), pit = currentPitcher();
@@ -5503,5 +5527,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.5</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.6</div></body>
 </html>
