@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.6.7 -->
+<!-- Version 1.7.0 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -289,6 +289,13 @@ canvas#field{display:block; width:100%; height:100%; touch-action:none;
   border-radius:9px; padding:6px 2px; font-weight:900; font-size:14px; min-height:42px;
   text-shadow:0 2px 0 rgba(0,0,0,.4)}
 .toggle-btn.sel{background:#d93a2b; border-color:#fff}
+.auto-controls{display:grid;gap:6px;margin-bottom:8px}
+.auto-btn{min-height:52px;border:3px solid rgba(255,255,255,.75);border-radius:14px;
+  background:rgba(10,24,42,.72);color:#fff;font-weight:900;font-size:17px;cursor:pointer;
+  touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.auto-btn.on{background:#1e8a4c;border-color:#b6ffd2;box-shadow:0 0 0 3px rgba(46,214,111,.35)}
+.auto-speed{min-height:36px;border:2px solid rgba(255,255,255,.6);border-radius:11px;
+  background:rgba(10,24,42,.62);color:#fff;font-weight:900;font-size:14px;cursor:pointer;touch-action:none}
 /* 進攻跑壘控制：下方兩顆大按鈕，拇指好按，只蓋住本壘後方前景不擋球場 */
 .run-controls{position:absolute; left:10px; right:10px; z-index:20; display:flex; gap:10px;
   pointer-events:auto;
@@ -526,6 +533,7 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
         <li><b>打擊（重疊判定）：</b>手指<b>按住畫面</b>投手才會投球，按住拖曳移動游標（游標在手指上方），<b>放開手指就是揮棒</b>。球變大、出現光圈進可擊球區後，把游標<b>蓋住球一半（50%）以上</b>放開就打出去，綠圈「打得到！」就是蓋夠了；15–50% 擦棒界外，不到 15% 揮空。游標偏右打往右、偏左打往左；游標在球正下方一點撈起來飛得最遠（全壘打），壓在球上方只會變滾地球，撈太低會變沖天炮高飛球被接殺。游標中心鎖在好球帶框加一點邊距內，框只有半透明細線不擋視線。想放掉就按住不放選球。打擊能力高的球員游標更大，力量高打得更遠。</li>
         <li><b>投球：</b>左邊選球種（<b>球種要培養解鎖</b>：每個投手一開始只有直球＋一種變化球，其他在訓練週練新球種學，已會的能升級；對手王牌也只會他的球種，打席開始會告訴你），按住拖曳瞄準（游標在手指上方，預覽變化軌跡，可投帶外誘打），放開開始投球；在投手抬腿到最高點、球發亮時再點一下畫面放球，不點也會自動出手。</li>
         <li><b>守備全場視角：</b>球進場內切全場畫面。守備時要在球飛行中<b>先點好要傳的壘包</b>，野手接到球立刻傳（沒點就自動傳正確壘）；進攻時下方兩顆大按鈕也要在球飛行中先按好：<b>「停！回壘」</b>叫跑者回原壘包，<b>「衝！」</b>多跑一個壘。接殺/接球瞬間立刻判定，不會等你決定；沒按就預設回壘保守。推進很保守：只有三壘跑者會衝本壘，一壘安打二壘跑者停三壘、一壘跑者停二壘（快腿拚三壘），打者停在安打壘數，不是全壘打不會拼命衝本壘；想多跑一個壘自己按「衝！」挑戰，快腿有機會成功、慢的會被刺殺；三壘安打不按衝就安全停三壘。球已經回傳內野才按衝太晚了，不受理也不會多判出局。<b>連續轉傳：</b>外野手回傳二壘後，跑者還在往三壘/本壘跑，二壘手接球會立刻再轉傳三壘/本壘刺殺，不會只傳一次就停；守備時第一傳飛行中可再點下一個壘預選轉傳，沒點也會自動轉傳正確壘包。滾地球傳二壘封殺後也會轉傳一壘拚雙殺。</li>
+        <li><b>自動模式：</b>比賽畫面左邊「🤖 自動」開關，開了會自動投球、揮棒選球、跑壘與傳球，畫面照常演出，結果由球員素質決定（打擊/力量/跑壘/守備、投手球速控球變化、疲勞與特殊能力都算進去），強隊真的比較容易贏。速度鈕可調決策節奏；<b>按住畫面立刻切回手動</b>。</li>
       </ul>
     </div>
     <p class="menu-note">青空高中 · 從地區大會一路打進甲子園 · 手機直式就能玩</p>
@@ -614,6 +622,10 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
       </div>
 
       <div class="side-controls">
+        <div class="auto-controls">
+          <button type="button" class="auto-btn" id="btn-auto" aria-pressed="false">🤖 自動：關</button>
+          <button type="button" class="auto-speed" id="btn-auto-speed">⏩ 速度 ×1</button>
+        </div>
         <div class="pitch-types" id="pitch-types" hidden></div>
         <div class="power-row" id="power-row">
           <button type="button" class="toggle-btn sel" id="btn-meet">🎯 巧打</button>
@@ -1130,7 +1142,7 @@ function decideCpuSwing(pitch){
   if (dist <= 0.85) p = 0.80;
   else if (dist <= 1.05) p = 0.60;
   else if (dist <= 1.3) p = 0.32;
-  else p = 0.11;
+  else p = 0.06;
   if (M.strikes === 2) p += 0.14;
   if (M.balls === 3) p -= 0.16;
   if (pitch.type === "change" || pitch.type === "curve") p += 0.07;
@@ -1275,8 +1287,11 @@ function playerSwing(){
   var pitchDiff = pitch.type === "fast" ? 0 : 0.045;  // 變化球更難咬中
   var quality = clamp(0.22 + ov.ratio*0.78 - pitchDiff
                       - Math.max(0, Math.abs(hd.vertNorm)-0.55)*0.18, 0.08, 1.0);
+  if (autoPlay && M.autoPlan && M.autoPlanPitch === pitch)
+    quality = clamp(quality + M.autoPlan.qualityShift, 0.05, 1.0);   // 自動：咬中程度吃素質
   var b = currentBatter();
-  var outcome = contactOutcome(quality, b, powerSwing, hd.vertNorm);
+  var outcome = contactOutcome(quality, b, powerSwing, hd.vertNorm,
+    (autoPlay && M.autoPlan && M.autoPlanPitch === pitch) ? M.autoPlan.scoreShift : 0);
   /* 擊中演出：球棒快速掃到游標、球在接觸點頓幀閃光，脆響同步，
      球再從接觸點直接飛出——不先掉到地面、不跳位 */
   M.swingDur = 150;
@@ -1313,9 +1328,9 @@ function playerSwing(){
      全壘打只在甜蜜仰角 -0.18–0.55 且品質/力量夠時發生，
      軌跡從接觸點一路上升越牆，全程不落地
    ================================================================ */
-function contactOutcome(quality, batter, isPower, dy){
+function contactOutcome(quality, batter, isPower, dy, scoreShift){
   var launch = dy || 0;
-var score = quality*88 + (batter.power-50)*0.7 + (isPower ? 10 : 0) + rnd(-3,3);
+var score = quality*88 + (batter.power-50)*0.7 + (isPower ? 10 : 0) + rnd(-3,3) + (scoreShift || 0);
 if (batter.abilities && batter.abilities.indexOf("clutch")>=0 && M &&
 ((M.bases && (M.bases[1] || M.bases[2])) || M.inning>=7)) score += 8;
   if (launch <= -0.35){
@@ -1413,6 +1428,7 @@ function resolveCpuAtBat(){
     + (edge > 0.78 ? 17 : edge > 0.55 ? 6 : edge < 0.35 ? -18 : 0)
     + (pitcher.stamina < 35 ? -13 : 0)
     - (b.hit-55)*0.65;
+  if (autoPlay) pitchQuality -= 18 + (autoPitcherQuality(pitcher) - 55) * 0.55;  // 自動配球較易被看穿，王牌也壓縮一點差距
   var roll = Math.random()*100;
 var whiffP = clamp(16 + pitchQuality*0.6 +
 (pitcher.abilities && pitcher.abilities.indexOf("strikeout")>=0 ? 7 : 0), 6, 68);
@@ -1646,6 +1662,226 @@ pf2.h++; if (result.bases === 4) pf2.hr++;
 
 
 
+
+/* ================================================================
+   自動模式（1.7.0）：自動投球／揮棒選球／跑壘／傳球
+   結果由球員素質決定，不是亂數亂打：
+   - 打者：打擊越高瞄準誤差越小、選球眼少追打壞球、力量決定強振與擊球品質，
+     狀態/疲勞已算進 effStat，關鍵先生/快腿等特殊能力照常生效。
+   - 投手：球速/變化讓打者誤差變大，控球決定配球落點與放球時機誤差，
+     體力低誤差變大、自動換救援；王牌三振自然多。
+   - 守備：不點壘＝既有自動傳正確壘包＋轉傳，傳球時間吃守備平均（usDef/themDef）。
+   演出照常（投球飛行、揮棒、守備全場、歡呼），只是決策由素質模型做。
+   按住畫面立刻切回手動；速度鈕調整決策間隔（球飛行本身不加速，看得懂）。
+   ================================================================ */
+var autoPlay = false, autoSpeed = 1, autoTimer = null, autoReadyKey = "", autoReadyAt = 0;
+function autoPitcherQuality(p){
+  var q = (p.velo + p.ctrl + p.brk) / 3;
+  if (p.stamina < 35) q -= (35 - p.stamina) * 0.22;
+  if (p.abilities && p.abilities.indexOf("strikeout") >= 0) q += 3;
+  if (p.abilities && p.abilities.indexOf("iron") >= 0) q += 1.5;
+  return q;
+}
+function autoBatterQuality(b){
+  var q = b.hit * 0.62 + b.power * 0.28 + b.speed * 0.10 + (b.form || 0) * 1.2;
+  if (b.abilities && b.abilities.indexOf("eye") >= 0) q += 2.5;
+  if (b.abilities && b.abilities.indexOf("clutch") >= 0) q += 1.5;
+  return q;
+}
+/* 自動打擊決策（純函數，可模擬）：揮不揮、瞄哪、什麼時候揮，全吃素質 */
+function autoBattingPlan(batter, pitcher, pitch, balls, strikes){
+  var dist = Math.max(Math.abs(pitch.tx), Math.abs(pitch.ty));
+  var eye = batter.abilities && batter.abilities.indexOf("eye") >= 0;
+  var p;
+  if (dist <= 0.72) p = 0.94;
+  else if (dist <= 1.0) p = 0.88;
+  else if (dist <= 1.2) p = 0.38;
+  else if (dist <= 1.45) p = 0.16;
+  else p = 0.06;
+  p += (batter.hit - 55) * 0.0022;
+  if (eye) p += dist <= 1 ? 0.03 : -0.13;              // 選球眼：好球積極、壞球放掉
+  if (strikes === 2) p += 0.13;                        // 兩好球保護好球帶
+  if (balls === 3) p -= 0.15;
+  if (pitch.type !== "fast" && dist > 1) p += 0.06;    // 變化球更容易被騙出棒
+  if (pitch.type === "change") p += 0.04;
+  p -= Math.max(0, autoPitcherQuality(pitcher) - 62) * 0.002;
+  var swing = Math.random() < clamp(p, 0.03, 0.98);
+  /* 瞄準誤差：打擊高誤差小，王牌（球速/變化/控球）讓誤差變大，體力低的投手好打 */
+  var sigma = clamp(0.95 - batter.hit * 0.004
+                    + (autoPitcherQuality(pitcher) - 55) * 0.004
+                    + (pitch.type === "fast" ? 0 : 0.05)
+                    - (eye ? 0.04 : 0), 0.55, 0.95);
+  sigma = clamp(sigma + Math.max(0, batter.hit - 62) * 0.020
+                      - Math.max(0, autoPitcherQuality(pitcher) - 62) * 0.010, 0.50, 0.95);
+  var tx = clamp(pitch.tx + gauss() * sigma * 2.1, -CURSOR_ZONE_LIMIT, CURSOR_ZONE_LIMIT);
+  var ty = clamp(pitch.ty + gauss() * sigma * 2.1, -CURSOR_ZONE_LIMIT, CURSOR_ZONE_LIMIT);
+  /* 揮棒時機：球到本壘前後，球速越快、打擊越差，時機誤差越大 */
+  var tSigma = clamp(0.055 - batter.hit * 0.00045 + Math.max(0, pitch.kmh - 135) * 0.0012, 0.012, 0.06);
+  var swingT = clamp(0.985 + gauss() * tSigma * 2.1, 0.86, 1.10);
+  /* 咬中程度：游標蓋住不代表咬正球心。打擊高、投手弱咬得正（長打多），
+     王牌壓制下就算碰到也多半打不好（滾地/飛球出局），不是碰到就安打 */
+  var qualityShift = clamp(-0.06 + (batter.hit - 58) * 0.003
+                         - (autoPitcherQuality(pitcher) - 55) * 0.003
+                         + gauss() * 0.07, -0.22, 0);
+  /* 擊球分數位移：自動揮棒不像真人完美咬中，平均打者多半是普通安打/出局，
+     強打者才有長打全壘打，王牌壓制下弱打者很難打出安打 */
+  var scoreShift = clamp(-21 + (batter.hit - 58) * 0.12
+                         - (autoPitcherQuality(pitcher) - 55) * 0.12
+                         + (batter.power - 55) * 0.08 + gauss() * 48, -60, 12);
+  return {swing:swing, tx:tx, ty:ty, swingT:swingT, sigma:sigma,
+          qualityShift:qualityShift, scoreShift:scoreShift};
+}
+/* 自動配球決策（純函數，可模擬）：選球種、瞄邊角、放球時機誤差，全吃素質 */
+function autoPitchPlan(pitcher, batter, balls, strikes){
+  var pool = PITCH_KEYS.filter(function(k){ return pitcher.repertoire[k]; });
+  var weights = pool.map(function(k){
+    var lv = pitcher.repertoire[k] || 1, w = 0.25 + lv * 0.16;
+    if (k === "fast") w += strikes === 2 ? 0.45 : 1.10;
+    else w += pitcher.brk * 0.002 + (strikes === 2 ? 0.30 : 0);
+    if (k === "change" && batter.power >= 62) w += 0.18;   // 強打者用變速擾亂
+    if (balls === 3 && k !== "fast") w *= 0.45;            // 三壞球先搶好球
+    return w;
+  });
+  var total = weights.reduce(function(a,b){ return a+b; }, 0), r = Math.random() * total, type = pool[0];
+  for (var i=0;i<pool.length;i++){ r -= weights[i]; if (r <= 0){ type = pool[i]; break; } }
+  /* 瞄準：強打者攻邊角、兩好球吊出好球帶引誘、三壞球回好球帶；控球好才敢貼邊 */
+  var edge = clamp(0.36 + (autoBatterQuality(batter) - 52) * 0.006 + (pitcher.ctrl - 55) * 0.003, 0.30, 0.80);
+  if (strikes === 2 && Math.random() < 0.42 + pitcher.brk * 0.003) edge = rnd(1.02, 1.28);
+  if (balls === 3) edge = Math.min(edge, rnd(0.35, 0.72));
+  var sx = pick([-1,1]), sy = pick([-1,1]);
+  var aimX = sx * edge * rnd(0.72, 1.0);
+  var aimY = sy * edge * rnd(0.35, 0.95);
+  var aimSigma = clamp(0.55 - pitcher.ctrl * 0.006, 0.12, 0.35);
+  aimX += gauss() * aimSigma * 3.2; aimY += gauss() * aimSigma * 3.2;  // 控球差瞄不準，有時失投進紅中
+  if (type === "curve") aimY = Math.abs(aimY) * 0.75;      // 曲球下墜，瞄高一點
+  if (type === "slider") aimX = sx * Math.max(Math.abs(aimX), 0.62);
+  /* 放球時機誤差：控球越高越準，體力低變差 */
+  var sigmaMs = clamp(760 - pitcher.ctrl * 6.0 + (pitcher.stamina < 35 ? 80 : 0), 240, 520);
+  var releaseErr = gauss() * sigmaMs * 1.8;
+  return {type:type, aimX:clamp(aimX,-1.45,1.45), aimY:clamp(aimY,-1.45,1.45), releaseErr:releaseErr};
+}
+function refreshAutoButtons(){
+  var b = $("btn-auto"), sp = $("btn-auto-speed");
+  if (b){
+    b.textContent = autoPlay ? "🤖 自動：開" : "🤖 自動：關";
+    b.classList.toggle("on", autoPlay);
+    b.setAttribute("aria-pressed", autoPlay ? "true" : "false");
+  }
+  if (sp) sp.textContent = "⏩ 速度 ×" + autoSpeed;
+}
+function setAutoPlay(on, silent){
+  autoPlay = !!on;
+  refreshAutoButtons();
+  if (autoPlay){
+    if (!silent) setBanner("🤖 自動模式開啟：自動投球、揮棒、跑壘，結果由球員素質決定。按住畫面可切回手動。", "good");
+    autoReadyKey = "";
+    scheduleAutoPoll(250);
+  } else {
+    if (autoTimer){ clearTimeout(autoTimer); autoTimer = null; }
+    if (M) M.holding = false;
+    if (!silent && M && !M.over) setBanner("已切回手動操作。", "");
+  }
+  if (M) renderControls();
+}
+function scheduleAutoPoll(ms){
+  if (!autoPlay || autoTimer) return;
+  autoTimer = setTimeout(function(){
+    autoTimer = null;
+    if (!autoPlay) return;
+    try{ autoTick(); }catch(e){ bbShowError("自動模式：" + e.message); }
+    scheduleAutoPoll(150 / autoSpeed);
+  }, ms / autoSpeed);
+}
+function autoTick(){
+  if (!M || M.over) return;
+  var now = performance.now();
+  /* 守備全場：進攻自動跑壘決策；守備不點壘＝自動傳正確壘包＋轉傳 */
+  if (M.phase === "field" && M.field){
+    var f = M.field;
+    if (!f.defense && f.stage === "flight" && !f.autoDecided && now - f.at > 380){
+      f.autoDecided = true;
+      var cand = f.candidate;
+      if (cand && f.kind !== "grounder"){
+        var sendP = cand.speed >= 66 ? 0.58 : cand.speed >= 60 ? 0.34 : cand.speed >= 55 ? 0.16 : 0.06;
+        if (M.outs === 2) sendP += 0.14;
+        if (f.kind === "fly") sendP = cand.from === 2 ? sendP + 0.22 : sendP * 0.55;
+        if (Math.abs(M.score.us - M.score.them) <= 1 && M.inning >= M.totalInnings - 1) sendP += 0.12;
+        if (Math.random() < sendP) pressRunChoice("send");
+        else if (f.kind === "fly") pressRunChoice("hold");
+      }
+    }
+    return;
+  }
+  if (M.phase === "result" || M.phase === "sim") return;
+  if (isBatting()){
+    if (M.phase === "ready"){
+      var key = "bat" + M.themPitcher.pitches + "-" + M.order.us + "-" + M.balls + "-" + M.strikes + "-" + M.outs + "-" + M.inning + M.half;
+      if (autoReadyKey !== key){ autoReadyKey = key; autoReadyAt = now;
+        var b = currentBatter();
+        powerSwing = b.power >= 63 && M.strikes < 2 && Math.random() < 0.62;
+        cursor = {x:0, y:0}; renderControls(); return; }
+      if (now - autoReadyAt < 850 / autoSpeed) return;               // 悠閒節奏：看清楚打者再投
+      M.holding = true;
+      startCpuWindup();
+    } else if (M.phase === "pitching" && M.pitch && !M.resolved){
+      if (!M.autoPlan || M.autoPlanPitch !== M.pitch){
+        M.autoPlan = autoBattingPlan(currentBatter(), M.themPitcher, M.pitch, M.balls, M.strikes);
+        M.autoPlanPitch = M.pitch;
+        if (M.autoPlan.swing){
+          var plan = M.autoPlan, pitch = M.pitch;
+          var delay = Math.max(30, pitch.start + pitch.duration * plan.swingT - now);
+          setTimeout(function(){
+            if (!autoPlay || !M || M.pitch !== pitch || M.resolved || M.phase !== "pitching") return;
+            cursor = {x:plan.tx, y:plan.ty};
+            M.holding = false;
+            playerSwing();
+          }, delay);
+        }
+      }
+      /* 游標慢慢移向瞄準點，畫面看得出在瞄準 */
+      if (M.autoPlan && M.autoPlan.swing){
+        cursor.x += (M.autoPlan.tx - cursor.x) * 0.30;
+        cursor.y += (M.autoPlan.ty - cursor.y) * 0.30;
+      }
+    }
+  } else {
+    if (M.phase === "ready"){
+      var key2 = "pit" + M.usPitcher.pitches + "-" + M.order.them + "-" + M.balls + "-" + M.strikes + "-" + M.outs + "-" + M.inning + M.half;
+      if (autoReadyKey !== key2){
+        autoReadyKey = key2; autoReadyAt = now;
+        /* 體力見底自動換救援（素質/體力管理） */
+        if (M.usPitcher.stamina < 24){
+          var fresh = Object.keys(M.usPitchers).map(function(id){ return M.usPitchers[id]; })
+            .filter(function(p){ return p !== M.usPitcher && p.stamina > 55; })
+            .sort(function(a,b2){ return autoPitcherQuality(b2) - autoPitcherQuality(a); })[0];
+          if (fresh){ doChangePitcher(fresh.id); }
+        }
+        M.autoPitch = autoPitchPlan(M.usPitcher, currentBatter(), M.balls, M.strikes);
+        selectedPitch = M.autoPitch.type;
+        renderControls(); return;
+      }
+      if (M.autoPitch){
+        aim.x += (M.autoPitch.aimX - aim.x) * 0.30;
+        aim.y += (M.autoPitch.aimY - aim.y) * 0.30;
+      }
+      if (now - autoReadyAt < 1050 / autoSpeed) return;              // 看清楚配球瞄準再投
+      aim = {x:M.autoPitch.aimX, y:M.autoPitch.aimY};
+      beginRelease();
+      var err = M.autoPitch.releaseErr;
+      setTimeout(function(){
+        if (!autoPlay || !M || M.phase !== "release") return;
+        playerRelease(false);
+      }, Math.max(240, RELEASE_IDEAL + err));
+    }
+  }
+}
+$("btn-auto").addEventListener("click", function(){ sndTap(); setAutoPlay(!autoPlay); });
+$("btn-auto-speed").addEventListener("click", function(){
+  autoSpeed = autoSpeed === 1 ? 1.5 : autoSpeed === 1.5 ? 2 : 1;
+  sndTap(); refreshAutoButtons();
+  setBanner("自動速度 ×" + autoSpeed + "（決策間隔變短，球飛行照常看得懂）", "");
+});
+
 /* ---------------- HUD / 控制列 ---------------- */
 function dots(el, total, on, cls){
   var html = "";
@@ -1748,8 +1984,11 @@ function renderControls(){
       });
     });
   }
+  refreshAutoButtons();
   var hintText = "";
-  if (M.phase === "field" && M.field && !fieldHintDone){
+  if (autoPlay) hintText = "🤖 自動模式中：結果由球員素質決定・按住畫面切回手動";
+  if (autoPlay){ /* hint 已設定 */ }
+  else if (M.phase === "field" && M.field && !fieldHintDone){
     if (M.field.stage === "flight")
       hintText = M.field.defense ? "野手追球中…先點好要傳的壘包，接球瞬間立刻傳"
                                  : "球在空中先決定：「停！回壘」叫回來，「衝！」多跑一壘，接殺瞬間立刻判定";
@@ -1814,6 +2053,7 @@ function bindRunButton(id, type){
 bindRunButton("btn-run-hold", "hold");
 bindRunButton("btn-run-send", "send");
 function doQuitMatch(){
+  autoPlay = false; if (autoTimer){ clearTimeout(autoTimer); autoTimer = null; } refreshAutoButtons();
   clearTimers(); crowdStop(); dragging = false;
   var wasSeason = M && M.cfg && M.cfg.context === "season";
   M = null;
@@ -1970,6 +2210,7 @@ function updatePointerTarget(e){
 }
 canvas.addEventListener("pointerdown", function(e){
   e.preventDefault();
+  if (autoPlay && M && !M.over){ setAutoPlay(false); return; }  /* 按住畫面切回手動 */
   if (soundOn && M && !M.over) crowdStart();   // 第一次觸控後啟動觀眾環境聲
   if (!M || M.over) return;
   if (M.phase === "sim"){ skipSim(); return; }
@@ -5295,7 +5536,9 @@ return hasAbility(playerById(id),"wall"); }).length*3);
   crowdStart();
   setBanner("⚾ "+cfg.stage+"：青空高中 vs "+opp.def.name+"（"+cfg.innings+" 局）", "good");
   pushLog("Play ball！青空高中 vs "+opp.def.name+"，"+cfg.innings+" 局全隊手動投打。對方王牌 "+opp.ace.name+" 會"+pitchNamesText(opp.ace.repertoire)+"。");
+  refreshAutoButtons();
   startHalf(true);
+  if (autoPlay){ autoReadyKey = ""; scheduleAutoPoll(600); }
 }
 function currentBatter(){
   return isBatting() ? M.usLineup[M.order.us % 9] : M.themLineup[M.order.them % 9];
@@ -5370,6 +5613,7 @@ function endHalf(){
 }
 function endGame(){
   if (M.over) return;
+  if (autoTimer){ clearTimeout(autoTimer); autoTimer = null; }
   M.over = true; M.phase = "over";
   var us = M.score.us, them = M.score.them;
   var verdict = us > them ? "win" : us < them ? "lose" : "draw";
@@ -5571,5 +5815,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.7</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.7.0</div></body>
 </html>
