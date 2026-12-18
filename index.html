@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.6.4 -->
+<!-- Version 1.6.5 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -1153,7 +1153,7 @@ function zoneToScreen(x, y){ return {x:ZONE_CX + x*ZONE_SX, y:ZONE_CY + y*ZONE_S
 function screenToZone(px, py){ return {x:(px-ZONE_CX)/ZONE_SX, y:(py-ZONE_CY)/ZONE_SY}; }
 function cursorRadius(){
 var b = currentBatter();
-var r = 40 + b.hit*0.42;          // B 圓半徑：有效打擊越高 B 圓越大（狀態/疲勞已算進 b.hit）
+var r = (40 + b.hit*0.42) * 0.85;  // B 圓半徑（1.6.5 縮小約15%）：有效打擊越高 B 圓越大（狀態/疲勞已算進 b.hit）
 if (b.abilities && b.abilities.indexOf("eye")>=0) r *= 1.07;
 if (powerSwing) r *= 0.82;        // 強振 B 變小，但打中品質加成（contactOutcome）
 return r;
@@ -5503,5 +5503,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.4</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.5</div></body>
 </html>
