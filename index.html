@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.6.2 -->
+<!-- Version 1.6.4 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -26,7 +26,10 @@
     --navy:#7db3e8; --shadow:0 12px 30px rgba(0,0,0,.5);
   }
 }
-*{box-sizing:border-box}
+*{box-sizing:border-box;
+  /* 長按瞄準不要跳 iOS 複製/選擇選單 */
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
+input,textarea{user-select:text; -webkit-user-select:text; -webkit-touch-callout:default}
 html{-webkit-text-size-adjust:100%}
 body{
   margin:0; color:var(--ink);
@@ -189,7 +192,8 @@ body:has(#scr-match.on){overflow:hidden}
   .field-wrap{width:min(100vw, calc(100dvh * 0.5625)); height:min(100dvh, calc(100vw / 0.5625))}
 }
 canvas#field{display:block; width:100%; height:100%; touch-action:none;
-  user-select:none; -webkit-user-select:none; image-rendering:pixelated}
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; image-rendering:pixelated}
+#scr-match, #scr-match button{touch-action:none}
 .hud{position:absolute; z-index:6; color:#fff; pointer-events:none;
   background:rgba(10,24,42,.62); border:2px solid rgba(255,255,255,.55); border-radius:8px;
   box-shadow:0 3px 0 rgba(0,0,0,.3); padding:5px 8px; font-weight:900; line-height:1.25;
@@ -643,6 +647,14 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
 <script>
 
 "use strict";
+/* 長按瞄準不跳複製/選擇選單（輸入框除外） */
+["contextmenu","selectstart"].forEach(function(type){
+  document.addEventListener(type, function(e){
+    var t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    e.preventDefault();
+  });
+});
 /* 防呆（1.5.2）：任何初始化錯誤都不能讓主選單按鈕死掉。
    錯誤顯示在畫面下方小字，方便回報；主選單用事件委派在 script 最前面就綁好。 */
 function bbShowError(msg){
@@ -683,7 +695,7 @@ function bbMenuAction(id, btn){
       newSeason(false);
     }
   } else if (id === "btn-continue"){
-    if (typeof G === "undefined" || !G) return;
+    if (typeof G === "undefined" || !G || G._temp) return;
     bbSafe("音效", sndTap); renderClub(); show("scr-club");
   } else if (id === "btn-quick9"){ bbSafe("音效", sndTap); startQuickMatch(9); }
   else if (id === "btn-quick3"){ bbSafe("音效", sndTap); startQuickMatch(3); }
@@ -1468,15 +1480,21 @@ function advanceOnHitPure(bases, basesHit, batter){
     if (basesHit === 1){
       if (i === 2) dest = 3;
       else if (i === 1) dest = 2;
-      else dest = r.speed >= 62 ? 2 : 1;
+      /* 快腿一壘安打拚三壘是積極推進（標準是停二壘），而且三壘必須空著：
+         二壘有人時他標準推進到三壘，快腿再衝過去會兩人同壘，只能停二壘 */
+      else dest = (r.speed >= 62 && !bases[1]) ? 2 : 1;
     } else if (basesHit === 2){
       dest = i === 0 ? 2 : 3;
     } else dest = 3;
-    moves.push({name:r.name, isHero:!!r.isHero, speed:r.speed, from:i, to:dest});
+    var aggressive = (basesHit === 1 && i === 0 && dest === 2);
+    moves.push({name:r.name, isHero:!!r.isHero, speed:r.speed, from:i, to:dest,
+                standardTo:dest, safeTo:aggressive ? 1 : dest, aggressive:aggressive});
     if (dest >= 3) runs++;
     else newBases[dest] = r;
   }
-  moves.push({name:batter.name, isHero:!!batter.isHero, speed:batter.speed, from:-1, to:basesHit>=4?3:basesHit-1});
+  var batterDest = basesHit>=4?3:basesHit-1;
+  moves.push({name:batter.name, isHero:!!batter.isHero, speed:batter.speed, from:-1, to:batterDest,
+              standardTo:batterDest, safeTo:batterDest, aggressive:false});
   if (basesHit >= 4) runs++;
   else newBases[basesHit-1] = {name:batter.name, speed:batter.speed, isHero:!!batter.isHero};
   return {runs:runs, newBases:newBases, moves:moves};
@@ -2901,7 +2919,17 @@ function startFieldPlay(outcome, batter, dir, pitch, noteLabel){
                   from:j, to: (j===2 && M.outs < 2) ? 3 : j});
     moves.push({name:batter.name, isHero:!!batter.isHero, speed:batter.speed, from:-1, to:-1, batterOut:true});
   }
-  moves.forEach(function(mv){ mv.finalTo = mv.to; mv.isOut = !!mv.batterOut; });
+  moves.forEach(function(mv){
+    mv.finalTo = mv.to; mv.isOut = !!mv.batterOut;
+    if (mv.standardTo == null) mv.standardTo = mv.to;
+    if (mv.safeTo == null) mv.safeTo = mv.to;
+    if (mv.aggressive == null) mv.aggressive = false;
+    /* 飛球三壘跑者觸壘衝本壘是積極推進，要競速；滾地球被迫推進是標準，
+       只有封殺/傳一壘的真競速分支能抓他 */
+    if (kind === "fly" && mv.from === 2 && mv.to === 3){
+      mv.aggressive = true; mv.safeTo = 2;
+    }
+  });
   /* 野手：最近的追球，其他人補壘包/備援 */
   var fielders = FIELDER_DEFS.map(function(d){
     return {id:d.id, label:d.label, home:{x:d.x,y:d.y}, target:{x:d.x,y:d.y}};
@@ -3018,6 +3046,10 @@ function secureFieldBall(){
      立刻執行；沒按就預設（守備自動傳正確壘、進攻回壘保守），馬上判定。
      傳球動畫照播，但判定不等玩家輸入。 */
   f.decisionAt = performance.now();
+  /* 接殺在球進手套那一刻揭曉：有跑者要觸壘衝壘時也先跳接殺印章，
+     跑者衝壘結果等到壘時刻再換印章；叫停/不按時印章就停在接殺出局，
+     不能整球都沒跳過出局、看起來像接殺沒判 */
+  if (f.kind === "fly") showStamp("接殺出局！", f.defense ? "#1d6fb8" : "#d93a2b");
   updateHUD(); renderControls();
   if (f.queued){ var q = f.queued; f.queued = null; resolveFieldDecision(q, 0.15); return; }
   resolveFieldDecision({type:"auto"}, f.defense ? 0.15 : 0);
@@ -3115,7 +3147,10 @@ function resolveFieldDecision(choice, reactionOverride){
              !occupied[mv.finalTo + 1];
     });
     pool.sort(function(a,b){ return b.finalTo-a.finalTo || b.from-a.from; });
-    if (pool[0]) pool[0].finalTo = Math.min(3, pool[0].finalTo + 1);
+    if (pool[0]){
+      pool[0].finalTo = Math.min(3, pool[0].finalTo + 1);
+      pool[0].gifted = true;   // 傳錯壘送的壘包：安全到達，不再被轉傳競速追殺
+    }
     return pool[0];
   }
   /* 積極推進判定：跑者目的地超過安打標準推進（例如一壘跑者靠一壘安打衝三壘、
@@ -3124,17 +3159,39 @@ function resolveFieldDecision(choice, reactionOverride){
      讓跑者踏上已有球等著的壘包還安全。標準推進（不積極）則回傳二壘，
      不把球先丟到目的地等跑者。 */
   function isAggressiveAdvance(mv){
-    /* 快腿一壘安打拚三壘是標準推進,不是貪跑:野手回傳二壘擋打者,
-       不把球先丟到三壘等他(守備玩家自己點傳三壘仍會競速判定)。
-       其他超過標準推進的才算積極推進,要競速。 */
-    if (mv && f.basesHit === 1 && mv.from === 0 && mv.finalTo === 2) return false;
-    return mv && mv.from >= 0 && mv.finalTo > mv.from + Math.max(1, f.basesHit || 1);
+    /* 積極推進＝超過安全標準壘包的那一段：快腿一壘安打拚三壘、
+       按「衝！」多衝一個壘、飛球觸壘衝下一個壘。只有這一段要競速，
+       球先到出局、跑者先到安全。標準推進（安打壘數內的推進、
+       三壘跑者靠安打回本壘、二壘跑者靠一壘安打上三壘等）永遠安全，
+       直傳目的地或轉傳都不能把標準推進刺殺掉、抹掉安打。
+       傳錯壘送的壘包（gifted）也安全，不追殺。 */
+    return !!(mv && mv.aggressive && !mv.gifted && !mv.isOut &&
+              mv.finalTo > (mv.safeTo != null ? mv.safeTo : mv.standardTo));
   }
   function raceToBase(mv, base, reactionSec){
     var tThrow = throwTimeSec(f.spot, base, reactionSec);
     var tRun = fieldRunnerRemainingSec(f, mv, base, false);
     if (tThrow < tRun){ mv.isOut = true; mv.finalTo = base; return true; }
     mv.isOut = false; mv.finalTo = base; return false;
+  }
+  /* 滾地球打者安全上一壘時，被迫推進的跑者要整串往前擠：
+     一壘有人擠二壘、二壘有人再擠三壘、滿壘擠回本壘。
+     兩出局時 moves 預設跑者不動，若守備不傳一壘、打者安全，
+     不補這串就會兩人同壘、打者或跑者在結算時被覆寫消失。
+     但封殺是第三個出局時，擠回本壘的那分不算（force out 得分取消）。 */
+  function applyForcedAdvance(){
+    var contiguous = true;
+    for (var i=0;i<3;i++){
+      var mv = f.moves.filter(function(m){ return m.from===i && !m.batterOut; })[0];
+      if (!mv){ contiguous = false; continue; }
+      if (!contiguous) continue;
+      if (!mv.isOut) mv.finalTo = Math.max(mv.finalTo, Math.min(3, i+1));
+    }
+    var outsNow = f.moves.filter(function(m){ return m.isOut; }).length;
+    if (M.outs + outsNow >= 3)
+      f.moves.forEach(function(m){
+        if (!m.isOut && m.finalTo >= 3 && m.from === 2) m.runCancelled = true;
+      });
   }
   if (f.defense){
     if (choice.type === "auto"){
@@ -3153,83 +3210,104 @@ function resolveFieldDecision(choice, reactionOverride){
           var tThrow2 = throwTimeSec(f.spot, 1, reaction);
           var tRun2 = fieldRunnerRemainingSec(f, forceRunner, 1, false);
           cand.isOut = false; cand.finalTo = 0;
-          if (tThrow2 < tRun2){ forceRunner.isOut = true; forceRunner.finalTo = 1;
+          if (tThrow2 < tRun2){ forceRunner.isOut = true; forceRunner.finalTo = 1; applyForcedAdvance();
             verdict = "OUT！刺殺出局"; banner = "你傳二壘封殺了往二壘跑的跑者，打者則安全上一壘。"; }
-          else { verdict = "SAFE！安全上壘"; banner = "你傳二壘太慢了，跑者安全上二壘，打者也安全上一壘。"; }
+          else { forceRunner.finalTo = 1; applyForcedAdvance(); verdict = "SAFE！安全上壘"; banner = "你傳二壘太慢了，跑者安全上二壘，打者也安全上一壘。"; }
         } else if (base === 2 && forceRunner && f.moves.some(function(mv){ return mv.from===1 && !mv.batterOut; })){
           /* 滿壘/一二壘有人：傳三壘封殺被迫推進的跑者 */
           var fr3 = f.moves.filter(function(mv){ return mv.from===1 && !mv.batterOut; })[0];
           var tThrowF3 = throwTimeSec(f.spot, 2, reaction);
           var tRunF3 = fieldRunnerRemainingSec(f, fr3, 2, false);
           cand.isOut = false; cand.finalTo = 0;
-          if (tThrowF3 < tRunF3){ fr3.isOut = true; fr3.finalTo = 2;
+          if (tThrowF3 < tRunF3){ fr3.isOut = true; fr3.finalTo = 2; applyForcedAdvance();
             verdict = "OUT！刺殺出局"; banner = "你傳三壘封殺了被迫往三壘跑的跑者，打者則安全上一壘。"; }
-          else { verdict = "SAFE！安全上壘"; banner = "你傳三壘太慢了，跑者安全上三壘，打者也安全上一壘。"; }
-        } else if (base === 3 && f.moves.some(function(mv){ return mv.from===2 && mv.to===3 && !mv.batterOut; })){
-          /* 三壘跑者正衝本壘：傳本壘是正確選擇，比傳球與跑者誰先到 */
-          var hr = f.moves.filter(function(mv){ return mv.from===2 && mv.to===3 && !mv.batterOut; })[0];
+          else { fr3.finalTo = 2; applyForcedAdvance(); verdict = "SAFE！安全上壘"; banner = "你傳三壘太慢了，跑者安全上三壘，打者也安全上一壘。"; }
+        } else if (base === 3 && f.moves.some(function(mv){ return mv.from===2 && !mv.batterOut; })){
+          /* 三壘有人正衝本壘（兩出局也一樣）：傳本壘是正確選擇，
+             不能因為兩出局預設跑者不動就判傳錯壘、還送他得分 */
+          var hr = f.moves.filter(function(mv){ return mv.from===2 && !mv.batterOut; })[0];
           var tThrowGH = throwTimeSec(f.spot, 3, reaction);
           var tRunGH = fieldRunnerRemainingSec(f, hr, 3, false);
           cand.isOut = false; cand.finalTo = 0;
-          if (tThrowGH < tRunGH){ hr.isOut = true; hr.finalTo = 3;
+          if (tThrowGH < tRunGH){ hr.isOut = true; hr.finalTo = 3; applyForcedAdvance();
             verdict = "OUT！刺殺出局"; banner = "傳球先到本壘，你把衝回本壘的跑者刺殺出局了，沒有失分！打者安全上一壘。"; }
-          else { verdict = "SAFE！安全得分"; banner = "你傳本壘太慢了，跑者已經安全跑回本壘得分，打者也安全上一壘。"; }
+          else { hr.finalTo = 3; applyForcedAdvance(); verdict = "SAFE！安全得分"; banner = "你傳本壘太慢了，跑者已經安全跑回本壘得分，打者也安全上一壘。"; }
         } else {
           cand.isOut = false; cand.finalTo = 0; f.hitCredited = true; f.basesHit = 1;
-          var advG = extraAdvance();
+          applyForcedAdvance();
+          var advG = f.moves.some(function(mv){ return !mv.isOut && mv.finalTo >= 3; })
+                     ? null : extraAdvance();
           verdict = "SAFE！安全上壘";
           banner = "你傳錯壘包了（傳到" + FIELD_BASE_NAMES[base] + "），打者安全上一壘" +
                    (advG ? "，跑者還趁機多跑一個壘。" : "。");
         }
       } else if (f.kind === "fly"){
         if (base === 3){
-          var tThrowH = throwTimeSec(f.spot, 3, reaction);
+          var tThrowH = throwTimeSec(f.spot, 3, reaction) + gauss()*0.55;
           var tRunH = fieldRunnerRemainingSec(f, cand, 3, false);
           if (tThrowH < tRunH){ cand.isOut = true; cand.finalTo = 3;
             verdict = "OUT！刺殺出局"; banner = "傳球先到本壘，你把衝回本壘的跑者刺殺出局了，沒有失分！"; }
           else { cand.isOut = false; cand.finalTo = 3; verdict = "SAFE！安全得分"; banner = "你傳本壘太慢了，跑者已經安全跑回本壘得分。"; }
         } else {
-          extraAdvance();
+          /* 傳錯壘只有三壘跑者得分，其他跑者回原壘包觸壘停住，
+             不能默默多跑一個壘、結算壘況跟訊息對不上 */
           verdict = "SAFE！安全得分";
-          banner = "你傳錯壘包了（傳到" + FIELD_BASE_NAMES[base] + "），三壘跑者輕鬆跑回本壘得分。";
+          banner = "你傳錯壘包了（傳到" + FIELD_BASE_NAMES[base] + "），三壘跑者輕鬆跑回本壘得分，其他跑者停在原壘包。";
         }
       } else {                                                         // 安打守備
         if ((base === 1 || base === 2) && lead.finalTo > base &&
-            f.moves.some(function(mv){ return !mv.isOut && mv.finalTo > base && mv.finalTo >= 2; })){
-          /* 先傳中繼壘（二壘/三壘）不是傳錯：接球後立刻轉傳跑者目的地，
-             由下方連續轉傳判定接手（第一傳飛行中可再點壘預選） */
+            f.moves.some(function(mv){ return isAggressiveAdvance(mv) && mv.finalTo > base && mv.finalTo >= 2; })){
+          /* 先傳中繼壘（二壘/三壘）不是傳錯：有積極推進的跑者時，
+             接球後立刻轉傳他的目的地，由下方連續轉傳判定接手 */
           relaySetup = true; verdict = null;
           banner = "野手先把球傳回" + FIELD_BASE_NAMES[base] + "，準備轉傳。";
+        } else if ((base === 1 || base === 2) && lead.finalTo > base){
+          /* 傳回中繼壘擋住標準推進：跑者停在標準壘包，不多跑、也不出局 */
+          verdict = null;
+          banner = "野手把球傳回" + FIELD_BASE_NAMES[base] + "擋住跑者，跑者停在" +
+                   (lead.finalTo >= 3 ? "本壘得分" : FIELD_BASE_NAMES[lead.finalTo]) + "，沒有再多跑。";
         } else if (base === lead.to && lead.to === 3){
-          var tThrow3 = throwTimeSec(f.spot, 3, reaction);
-          var tRun3 = fieldRunnerRemainingSec(f, lead, 3, false);
-          if (tThrow3 < tRun3){ lead.isOut = true; lead.finalTo = 3;
-            verdict = "OUT！刺殺出局"; banner = "傳球先到本壘，你把想得分的跑者刺殺出局了！"; }
-          else { lead.isOut = false; lead.finalTo = 3; verdict = "SAFE！安全得分"; banner = "你傳本壘太慢了，跑者已經安全跑回本壘得分。"; }
-        } else if (f.moves.some(function(mv){ return !mv.isOut && mv.to === base; })){
+          if (isAggressiveAdvance(lead)){
+            var tThrow3 = throwTimeSec(f.spot, 3, reaction);
+            var tRun3 = fieldRunnerRemainingSec(f, lead, 3, false);
+            if (tThrow3 < tRun3){ lead.isOut = true; lead.finalTo = 3;
+              verdict = "OUT！刺殺出局"; banner = "傳球先到本壘，你把想得分的跑者刺殺出局了！"; }
+            else { lead.isOut = false; lead.finalTo = 3; verdict = "SAFE！安全得分"; banner = "你傳本壘太慢了，跑者已經安全跑回本壘得分。"; }
+          } else {
+            /* 標準推進回本壘得分：直傳本壘擋不住這一分，不能抹掉安打送回的分數 */
+            lead.isOut = false; lead.finalTo = 3;
+            verdict = "SAFE！安全得分";
+            banner = "你把球傳回本壘，但" + lead.name + "靠這支安打標準推進已經跑回本壘得分了。";
+          }
+        } else if (f.moves.some(function(mv){ return !mv.isOut && mv.finalTo === base; })){
           /* 傳到有跑者正要去的壘包（不只領先跑者）＝傳對，擋住那名跑者，
              不能因為不是領先跑者就判傳錯、還讓領先跑者多跑 */
-          var held = f.moves.filter(function(mv){ return !mv.isOut && mv.to === base; })
+          var held = f.moves.filter(function(mv){ return !mv.isOut && mv.finalTo === base; })
                             .sort(function(a,b){ return b.from-a.from; })[0];
-          var tHold = throwTimeSec(f.spot, base, reaction);
-          /* 先比「到這個壘」：球先到、跑者還沒到，就是出局（封殺/觸殺），
-             不能只比多跑一個壘、判擋住就讓跑者隨後安全踏上壘包 */
-          var tRunBase = fieldRunnerRemainingSec(f, held, base, false);
-          var tExtra = fieldRunnerRemainingSec(f, held, held.to+1, true);
-          if (tHold < tRunBase){
-            held.isOut = true; held.finalTo = base;
-            if (held.from === -1){ f.hitCredited = false; f.basesHit = 0; }
-            verdict = "OUT！刺殺出局";
-            banner = "傳球先到" + FIELD_BASE_NAMES[base] + "，跑者還沒跑到，被刺殺出局了！";
-          } else if (tHold < tExtra){ verdict = null;
-            banner = "跑者趕在傳球前先到" + FIELD_BASE_NAMES[base] + "，被擋住停在" + FIELD_BASE_NAMES[base] + "不敢再跑。"; }
-          else { var adv = extraAdvance(); verdict = "SAFE！安全上壘";
-            banner = "你傳球太慢了，跑者趁機多跑一個壘，安全上" + FIELD_BASE_NAMES[adv ? adv.finalTo : lead.to] + "。"; }
+          if (!isAggressiveAdvance(held)){
+            /* 直傳標準目的地（二壘安打傳二壘、三壘安打傳三壘等）：
+               擋住跑者不再多跑，但標準推進本身安全，安打不能被抹掉 */
+            verdict = null;
+            banner = "野手把球傳到" + FIELD_BASE_NAMES[base] + "擋住" + held.name +
+                     "，他停在" + FIELD_BASE_NAMES[base] + "不敢再跑。";
+          } else {
+            /* 積極推進的跑者：比「到這個壘」誰先到，球先到就是出局 */
+            var tHold = throwTimeSec(f.spot, base, reaction);
+            var tRunBase = fieldRunnerRemainingSec(f, held, base, false);
+            if (tHold < tRunBase){
+              held.isOut = true; held.finalTo = base;
+              verdict = "OUT！刺殺出局";
+              banner = "傳球先到" + FIELD_BASE_NAMES[base] + "，跑者還沒跑到，被刺殺出局了！";
+            } else { verdict = null;
+              banner = held.name + "趕在傳球前先到" + FIELD_BASE_NAMES[base] +
+                       "，被擋住停在" + FIELD_BASE_NAMES[base] + "不敢再跑。"; }
+          }
         } else {
           var adv2 = extraAdvance();
           verdict = "SAFE！安全上壘";
-          banner = "你傳錯壘包了（傳到" + FIELD_BASE_NAMES[base] + "），跑者趁機多跑一個壘，安全上" +
-                   FIELD_BASE_NAMES[adv2 ? adv2.finalTo : lead.to] + "。";
+          banner = "你傳錯壘包了（傳到" + FIELD_BASE_NAMES[base] + "）" +
+                   (adv2 ? "，跑者趁機多跑一個壘，安全上" + FIELD_BASE_NAMES[adv2.finalTo] + "。"
+                         : "，跑者停在標準壘包上。");
         }
       }
     }
@@ -3240,9 +3318,10 @@ function resolveFieldDecision(choice, reactionOverride){
         /* 球已經被內野手接住，打者還沒到一壘，就是出局，不比速度 */
         verdict = "OUT！刺殺出局"; banner = FIELDER_NAMES[f.chaser.id] + "已經接到球傳一壘，打者還沒跑到，刺殺出局。";
       } else if (f.kind === "fly"){
+        cand.aggressive = true; cand.safeTo = cand.from;
         var tagTo = Math.min(3, cand.from + 1);                      // 觸壘衝下一個壘
         throwTarget = tagTo;
-        var tThrowF = throwTimeSec(f.spot, tagTo, 0.45);
+        var tThrowF = throwTimeSec(f.spot, tagTo, 0.45) + gauss()*0.55;
         var tRunF = fieldRunnerRemainingSec(f, cand, tagTo, false);
         cand.finalTo = tagTo;
         if (tRunF < tThrowF){ verdict = tagTo === 3 ? "SAFE！安全得分" : "SAFE！安全上壘";
@@ -3252,6 +3331,7 @@ function resolveFieldDecision(choice, reactionOverride){
           banner = "你按下「衝！」，" + FIELD_BASE_NAMES[cand.from] + "跑者觸壘衝" + FIELD_BASE_NAMES[tagTo] +
                    "，被傳球在" + FIELD_BASE_NAMES[tagTo] + "刺殺出局了。"; }
       } else {
+        cand.aggressive = true;   // 按「衝！」多衝的那一段要競速
         var extraTo = cand.finalTo + 1;
         throwTarget = extraTo;
         /* 轉傳品質有浮動：完美轉傳快腿也可能被刺殺，轉傳慢一步
@@ -3301,26 +3381,18 @@ function resolveFieldDecision(choice, reactionOverride){
                    prevFinal = mv.finalTo;
                  });
         }
-        var leadFinal = Math.max.apply(null, f.moves.filter(function(mv){ return !mv.isOut; })
-                                                   .map(function(mv){ return mv.finalTo; }));
+        /* 叫停就取消積極推進：快腿拚三壘也停回標準壘包，叫停永遠不出局 */
+        f.moves.forEach(function(mv){
+          if (mv.aggressive && mv.safeTo != null && mv.finalTo > mv.safeTo && !choice.fromFlight)
+            mv.finalTo = mv.safeTo;
+          mv.aggressive = false;
+        });
         banner = "你按下「停！回壘」，跑者" +
                  (choice.fromFlight ? "回原壘包等球落地，只推進被迫的壘包" : "停在安全壘包不貪跑") +
                  "：" + f.moves.filter(function(mv){ return !mv.isOut; })
                         .map(function(mv){ return mv.name + (mv.finalTo >= 3 ? "回本壘得分" : "停在" + FIELD_BASE_NAMES[mv.finalTo]); })
                         .join("、") + "，野手把球傳回壘上。";
-        var holdLead = f.moves.filter(function(mv){ return !mv.isOut && mv.finalTo === leadFinal; })[0];
-        if (isAggressiveAdvance(holdLead)){
-          throwTarget = leadFinal;
-          if (raceToBase(holdLead, leadFinal, 0.45)){
-            verdict = "OUT！刺殺出局";
-            banner = "你按下「停！回壘」，但領先跑者已經往" + FIELD_BASE_NAMES[leadFinal] +
-                     "衝了，傳球先到" + FIELD_BASE_NAMES[leadFinal] + "等他，跑者被刺殺出局了。";
-          } else {
-            verdict = leadFinal >= 3 ? "SAFE！安全得分" : "SAFE！安全上壘";
-            banner = "你按下「停！回壘」，領先跑者趕在傳球前先到" +
-                     (leadFinal >= 3 ? "本壘得分" : FIELD_BASE_NAMES[leadFinal]) + "，安全停住。";
-          }
-        } else { throwTarget = 1; verdict = null; }   // 回傳二壘，不把球先丟到目的地等跑者
+        throwTarget = 1; verdict = null;   // 回傳二壘擋住，叫停的跑者安全停壘
       }
     } else {                                                           // 沒按衝：保守預設停壘
       if (f.kind === "grounder"){ throwTarget = 0; verdict = "OUT！刺殺出局";
@@ -3330,20 +3402,12 @@ function resolveFieldDecision(choice, reactionOverride){
                         FIELD_BASE_NAMES[cand.from] + "沒有觸壘衝" + FIELD_BASE_NAMES[Math.min(3, cand.from+1)] +
                         "，保住出局數。"
                       : "飛球接殺，打者出局，跑者停在原壘包。"; }
-      else if (isAggressiveAdvance(lead)){
-        /* 沒按衝但標準推進已把跑者送往多一個壘（一壘→三壘、二壘→本壘）：
-           野手把球傳到那個壘，球先到就出局，不能踏上已有球的壘包還安全 */
-        throwTarget = lead.finalTo;
-        if (raceToBase(lead, lead.finalTo, 0.45)){
-          verdict = "OUT！刺殺出局";
-          banner = "傳球先到" + FIELD_BASE_NAMES[lead.finalTo] + "等著了，" +
-                   FIELD_BASE_NAMES[lead.from] + "跑者衝" + FIELD_BASE_NAMES[lead.finalTo] +
-                   "還沒跑到，被刺殺出局了。下次可以按「停！回壘」叫他停在前一個壘。";
-        } else {
-          verdict = lead.finalTo >= 3 ? "SAFE！安全得分" : "SAFE！安全上壘";
-          banner = FIELD_BASE_NAMES[lead.from] + "跑者趕在傳球前先衝到" +
-                   (lead.finalTo >= 3 ? "本壘得分" : FIELD_BASE_NAMES[lead.finalTo]) + "，安全！";
-        }
+      else if (f.moves.some(function(mv){ return isAggressiveAdvance(mv); })){
+        /* 沒按衝、但快腿自己拚多一個壘：野手回傳二壘再轉傳競速
+           （下方連續轉傳判定），快腿多半來得及、被完美轉傳也可能出局；
+           按「停！回壘」可以叫他停在標準壘包保平安 */
+        throwTarget = 1; verdict = null;
+        banner = "快腿跑者自己多拚一個壘，野手回傳二壘準備轉傳…";
       }
       else { throwTarget = 1; verdict = null;   // 回傳二壘，不把球先丟到目的地等跑者
         banner = "你沒有按「衝！」，跑者保守推進不貪跑：" +
@@ -3362,25 +3426,37 @@ function resolveFieldDecision(choice, reactionOverride){
       var batterMv = f.moves.filter(function(mv){ return mv.batterOut; })[0];
       if (forceOut && batterMv && !batterMv.isOut){
         var gFirst = throwTimeSec(f.spot, 1, reaction);
-        var gBall = gFirst + 0.32 + throwTimeSec(FIELD_BASES[1], 0, 0) - 0.15 +
-                    gauss()*0.55;
-        var gRun = clamp(fieldRunnerRemainingSec(f, batterMv, 0, false), 0.85, 1.95);
+        /* 雙殺轉傳校準：內野傳二壘＋二壘手轉身快傳一壘是連貫動作，
+           不能把兩段傳球都按完整反應時間相加，否則總時間永遠比
+           打者跑一壘慢、雙殺永遠不可能。慢腿打者有機會被雙殺，
+           快腿多半跑得掉，轉傳品質浮動決定邊界。 */
+        var gBall = clamp(gFirst, 0.45, 0.95) + 0.22 + 0.58 + gauss()*0.55;
+        var gRun = clamp(fieldRunnerRemainingSec(f, batterMv, 0, false), 0.85, 2.1);
         var gOut = gBall < gRun;
         if (gOut){ batterMv.isOut = true; batterMv.finalTo = 0; }
+        /* 雙殺是第三個出局（封殺）時，三壘跑者擠回本壘那分不算 */
+        var runCancelled = false;
+        if (gOut && M.outs + f.moves.filter(function(m){ return m.isOut; }).length >= 3)
+          f.moves.forEach(function(m){
+            if (!m.isOut && m.finalTo >= 3){ m.runCancelled = true; runCancelled = true; }
+          });
         verdict = "OUT！刺殺出局";
         banner = gOut
-          ? "傳二壘封殺成功，二壘手接球立刻轉傳一壘，球先到——雙殺！"
+          ? "傳二壘封殺成功，二壘手接球立刻轉傳一壘，球先到——雙殺！" +
+            (runCancelled ? "第三個出局是封殺，三壘跑者回本壘那分不算。" : "")
           : "傳二壘封殺成功，二壘手立刻轉傳一壘，但打者先跑到一壘，只抓到一個出局。";
         relay = {runner:batterMv, base:1, dest:0, tFirst:gFirst,
                  tBall:gBall, tRun:gRun, isOut:gOut, firstOut:true};
       }
     } else if (f.basesHit >= 1 && !(verdict && verdict.indexOf("OUT") === 0)){
       var setup = relaySetup || choice.auto ||
-                  (!f.defense && (choice.type === "auto" || choice.type === "hold"));
+                  (!f.defense && choice.type === "auto");
+      /* 轉傳競速只追積極推進的跑者：標準推進與叫停停壘永遠安全，
+         不能球傳回二壘再轉傳就把標準上三壘/回本壘的跑者刺殺掉 */
       var cont = f.moves.filter(function(mv){
-        return !mv.isOut && mv.finalTo > throwTarget && mv.finalTo >= 2;
+        return isAggressiveAdvance(mv) && mv.finalTo > throwTarget && mv.finalTo >= 2;
       }).sort(function(a,b){ return b.finalTo-a.finalTo || b.from-a.from; })[0];
-      if (setup && cont && !(f.basesHit >= 3 && cont.finalTo >= 3)){
+      if (setup && cont){
         var dest = cont.finalTo;
         var rFirst = throwTimeSec(f.spot, throwTarget, f.defense ? reaction : 0.15);
         var rBall = rFirst + 0.30 + throwTimeSec(FIELD_BASES[throwTarget], dest, 0) +
@@ -3564,7 +3640,7 @@ function finishFieldPlay(){
   var newBases = [null,null,null], runs = 0, outsAdd = 0;
   f.moves.forEach(function(mv){
     if (mv.isOut){ outsAdd++; return; }
-    if (mv.finalTo >= 3){ runs++; return; }
+    if (mv.finalTo >= 3){ if (!mv.runCancelled) runs++; return; }
     if (mv.finalTo >= 0){
       /* 同壘防呆：後到者退回前一個空壘，不讓跑者被覆寫消失 */
       var destB = mv.finalTo;
@@ -3711,8 +3787,8 @@ function fieldRunnerTargetDist(f, mv){
     if (f.defense && mv === f.candidate) return capPx;               // 犧牲打跑者接殺後衝本壘
     return 0;                                                        // 其他人回壘觸壘等決定
   }
-  if (f.kind === "fly" && !f.secureAt && f.runChoice !== "send")
-    return fieldPathLength(mv.from, Math.min(mv.from+1, 3)) * 0.5;   // 飛球在空中：只走到一半等落地（安打照常跑）
+  if (f.kind === "fly" && !f.secureAt && mv.from >= 0)
+    return fieldPathLength(mv.from, Math.min(mv.from+1, 3)) * 0.5;   // 飛球在空中：只走到一半等接殺；按「衝！」也要先觸壘，不能接殺前就跑到下一個壘
   return capPx;                                                      // 落地安打/滾地球：進到安全壘包
 }
 function fieldRunnerDist(f, mv, now){
@@ -4069,7 +4145,7 @@ var SAVE_KEY = "aokora-koshien-save-v1";
 var SOUND_KEY = "valbrume-kittens-sound";
 var G = null;               // 球隊/賽季狀態
 function saveGame(){
-  if (!G) return;
+  if (!G || G._temp) return;   // 快速比賽的臨時隊伍永遠不寫存檔
   try{ localStorage.setItem(SAVE_KEY, JSON.stringify(G)); }catch(e){}
   refreshContinueButton();
 }
@@ -4086,7 +4162,10 @@ function loadSave(){
     var raw = localStorage.getItem(SAVE_KEY);
     if (raw){
       var data = JSON.parse(raw);
-      if (data && Array.isArray(data.roster) && data.roster.length >= 9){ G = data; ensureSave();}
+      if (data && data._temp){
+        /* 舊版快速比賽誤寫的臨時隊伍不是賽季存檔：清掉，不顯示繼續賽季 */
+        try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+      } else if (data && Array.isArray(data.roster) && data.roster.length >= 9){ G = data; ensureSave();}
     }
   }catch(e){}
   refreshContinueButton();
@@ -4094,7 +4173,7 @@ function loadSave(){
 function refreshContinueButton(){
   var btn = $("btn-continue"), reset = $("btn-reset-save");
   if (!btn) return;
-  if (G){
+  if (G && !G._temp){
     var ev = currentEvent();
     btn.style.display = "block";
     btn.innerHTML = "▶ 繼續賽季：青空高中" +
@@ -4110,8 +4189,21 @@ function refreshContinueButton(){
 
 /* ---------------- 球員與初始名單（原創校名/人名） ---------------- */
 var uidSeq = 100;
+/* 讀檔/換季後把 uidSeq 拉到現有名單最大 ID 之上，招募新人不重發舊 ID
+   （ID 重複會讓打線/投手對應到錯的人） */
+function restoreUidSeq(){
+  var max = uidSeq - 1;
+  if (typeof G !== "undefined" && G){
+    (G.roster||[]).concat(G.candidates||[]).forEach(function(p){
+      var m = /^p(\d+)$/.exec(p && p.id || "");
+      if (m) max = Math.max(max, parseInt(m[1],10));
+    });
+  }
+  uidSeq = max + 1;
+}
 function mkPlayer(name, grade, pos, st, opts){
   opts = opts || {};
+  restoreUidSeq();
   var p = {id:"p"+(uidSeq++), name:name, grade:grade, pos:pos,
 hit:st[0], power:st[1], speed:st[2], def:st[3],
 growth:opts.growth || 1, kind:opts.kind || "normal",
@@ -4193,6 +4285,7 @@ return p;
 }
 function ensureSave(){
 if (!G) return;
+restoreUidSeq();
 if (G.scoutPoints == null) G.scoutPoints = 4;
 if (G.lastTrain == null) G.lastTrain = "";
 (G.roster||[]).forEach(ensurePlayer);
@@ -4398,6 +4491,7 @@ trainPoints:3, scoutPoints:4, lastTrain:"", candidates:[], wins:0, losses:0, dra
 var RECRUIT_NAMES = ["相澤凜","井上蒼太","宇佐美航","遠藤樹里","大槻颯","柿原蓮","神谷湊","北村悠","久保田陸","黑澤翔","小西海","齊藤陽","酒井凪","澤田空","柴田岳","菅原光","瀨戶颯真","高田湊太","谷口蓮司","塚本蒼","辻本航平","富永樹","中西悠真","西岡凜太","沼田海斗","野澤颯","萩原蓮","畠山空也","濱田悠","日高蒼真"];
 var RECRUIT_POS = ["捕手","一壘手","二壘手","游擊手","三壘手","左外野手","中外野手","右外野手","投手"];
 function genCandidates(){
+  restoreUidSeq();
   var used = {};
   G.roster.forEach(function(p){ used[p.name] = true; });
   var pool = RECRUIT_NAMES.filter(function(n){ return !used[n]; });
@@ -4413,7 +4507,7 @@ function genCandidates(){
       opts.startPitch = pick(["slider","curve","change"]);
     }
     var p = mkPlayer(takeName(), 1, pos, st, opts);
-    p.candId = "c"+Math.floor(rnd(10000,99999))+"_"+kind;
+    p.candId = "c"+p.id+"_"+kind;   // 跟球員 ID 綁定，保證不重複
     return p;
   }
   /* 怪物新人很稀有：每週三個候選人大多是中庸/潛力型，
@@ -5075,6 +5169,7 @@ map[p.id] = o;
 return map;
 }
 function startSeasonMatch(innings){
+  if (!G || G._temp) return;   // 臨時隊伍不能進賽季流程卡住週曆
   var ev = currentEvent();
   if (!ev || ev.type !== "match") return;
   startMatch({innings:innings, oppIdx:ev.opp, context:"season", stage:ev.stage, elim:!!ev.elim, final:!!ev.final});
@@ -5264,7 +5359,9 @@ function endGame(){
   });
   if (rematch) rematch.addEventListener("click", function(){ startQuickMatch(M.cfg.innings); });
   if (backMenu) backMenu.addEventListener("click", function(){
-    crowdStop(); M = null; refreshContinueButton(); show("scr-menu");
+    crowdStop(); M = null;
+    if (G && G._temp) G = null;   // 快速比賽結束回主選單：臨時隊伍直接丟棄
+    refreshContinueButton(); show("scr-menu");
   });
   updateHUD(); renderControls();
   $("result-slot").scrollTop = 0;
@@ -5406,5 +5503,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.2</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.6.4</div></body>
 </html>
