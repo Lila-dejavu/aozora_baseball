@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.5.3 -->
+<!-- Version 1.5.4 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -1133,7 +1133,7 @@ function decideCpuSwing(pitch){
    screenToZone 用同組常數反換回來。球的畫面位置、游標畫面中心、
    判定距離三者共用這個映射，canvas 顯示縮放/DPR 只影響
    pointerToView 的 client→邏輯換算，不進判定。 */
-var ZONE_CX = 335, ZONE_CY = 920, ZONE_SX = 92, ZONE_SY = 150;
+var ZONE_CX = 360, ZONE_CY = 1041, ZONE_SX = 110, ZONE_SY = 118;  // 220×236 近方形，中心與本壘板同 x=360
 var CURSOR_LIFT = 120;   // 觸控時游標在手指上方 120 邏輯像素：不被手指擋住，也不會瞄中央變瞄上緣
 var CURSOR_ZONE_LIMIT = 1.4;   // B 錨點（游標中心）限制在好球帶框（±1）＋0.4 邊距內：
                                // 邊角球、框邊外一點的球仍打得到，拖出框外停在邊上不跳動
@@ -1878,7 +1878,11 @@ function updateLayout(){
   LAY.homeY = H - 150;                     // 本壘板中心
   LAY.batterX = 525; LAY.batterSize = clamp(Math.round(H*0.29), 300, 390); LAY.batterBottom = H - 8;
   LAY.stampY = Math.round(H*0.48);
-  ZONE_CX = 335; ZONE_CY = H - 360; ZONE_SX = 92; ZONE_SY = 150;
+  /* 好球帶幾何（畫面框＝判定同一套）：中心 x=360 與本壘板/左右打擊區同中心線；
+     寬 220（±110）×高 236（±118）近方形；中心高＝打者腳底往上 62% 身高（腰胸之間、球通過處），
+     框底約在本壘板上方、框頂約在打者肩頸。打擊圈錨點 ±1.4 倍即 x 206–514、中心±165。 */
+  ZONE_CX = 360; ZONE_SX = 110; ZONE_SY = 118;
+  ZONE_CY = Math.round(LAY.batterBottom - LAY.batterSize*0.62);
   /* 守備鑽石：壘間距固定 340 邏輯像素（傳球判定時間不變），整體依高度錨定 */
   LAY.fieldHomeY = H - 190;
   LAY.fieldCenterY = LAY.fieldHomeY - 240;
@@ -2129,8 +2133,10 @@ function drawBackground(){
   ctx.fillStyle = "#dda868";
   ctx.beginPath(); ctx.ellipse(360,LAY.homeY+34,250,104,0,0,Math.PI*2); ctx.fill();
   ctx.strokeStyle = "rgba(255,255,255,.95)"; ctx.lineWidth = 5;
-  rr(180,LAY.homeY-150,116,164,4); ctx.stroke();
-  rr(424,LAY.homeY-150,116,164,4); ctx.stroke();
+  /* 左右打擊區：116×190，中心 254/466 對 x=360 對稱，內緣距本壘板兩側各 16，
+     上下緣與好球帶框底/本壘板對齊（底緣 homeY+20） */
+  rr(196,ZONE_CY+ZONE_SY-190,116,190,4); ctx.stroke();
+  rr(408,ZONE_CY+ZONE_SY-190,116,190,4); ctx.stroke();
   /* 本壘板 */
   ctx.fillStyle = "#ffffff";
   ctx.beginPath(); ctx.moveTo(328,LAY.homeY-14); ctx.lineTo(392,LAY.homeY-14); ctx.lineTo(392,LAY.homeY+16);
@@ -2364,8 +2370,8 @@ function drawZoneAndCursor(now){
     /* 第一打席幽靈手指示範：按住拖曳 → 放開 */
     if (!M.tutorialDone && M.heroPA === 1 && !M.holding){
       var cyc = (now % 2400) / 2400;
-      var gx = 300 + Math.sin(cyc*Math.PI*2)*86;
-      var gy = ZONE_CY + 250 + Math.cos(cyc*Math.PI*2)*30;
+      var gx = ZONE_CX + Math.sin(cyc*Math.PI*2)*86;
+      var gy = ZONE_CY + 185 + Math.cos(cyc*Math.PI*2)*24;
       var fade = cyc > 0.82 ? 1-(cyc-0.82)/0.18 : 1;
       ctx.save(); ctx.globalAlpha = 0.85*fade;
       circle(gx,gy,30,"rgba(255,255,255,.35)");
@@ -5019,5 +5025,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.5.3</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.5.4</div></body>
 </html>
