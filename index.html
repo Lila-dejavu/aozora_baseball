@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.5.0 -->
+<!-- Version 1.5.1 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -176,7 +176,12 @@ input[type=text]:focus{outline:3px solid var(--sky); border-color:var(--sky)}
 
 /* ---------- match：滿版球場 + 角落小框 HUD（實況野球構圖） ---------- */
 .wrap:has(#scr-match.on){max-width:none; padding:0}
-#scr-match{background:#3a8530; min-height:100dvh; display:flex; align-items:center; justify-content:center}
+/* 非比賽狀態完全隱藏（#scr-match 的 ID 特異性會蓋過 .screen{display:none}，必須明寫）；
+   進入比賽時 fixed 全螢幕覆蓋，首頁不可見、不可捲 */
+#scr-match{display:none}
+#scr-match.on{position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center;
+  background:#241a12; overflow:hidden}
+body:has(#scr-match.on){overflow:hidden}
 .field-wrap{position:relative; margin:0 auto; overflow:hidden; background:#c98d54; flex:none;
   width:min(100vw, calc(100dvh * 0.75)); height:min(100dvh, calc(100vw / 0.45))}
 @media(min-width:760px){
@@ -456,6 +461,17 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
 .ta-flash.go{animation:taFlash .55s ease-out}
 @keyframes taFlash{0%{opacity:.85}100%{opacity:0}}
 .ta-skip{padding:0 0 13px;color:#33526e;font-size:13px;font-weight:800}
+/* ---------- 自製確認彈窗（不用 window.confirm，部分瀏覽器會擋） ---------- */
+.confirm-modal{position:fixed;inset:0;z-index:200;background:rgba(6,16,30,.72);
+  display:flex;align-items:center;justify-content:center;padding:20px}
+.confirm-modal[hidden]{display:none}
+.confirm-card{background:var(--panel);color:var(--ink);border-radius:20px;max-width:420px;width:100%;
+  padding:22px 20px 18px;box-shadow:var(--shadow);border:3px solid rgba(255,216,115,.85)}
+.confirm-msg{font-size:17px;font-weight:800;line-height:1.65;margin:0 0 18px}
+.confirm-btns{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.confirm-btns button{border:none;border-radius:14px;padding:14px 10px;font-size:16.5px;font-weight:900;min-height:52px}
+.confirm-cancel{background:var(--panel2);color:var(--ink);border:2px solid var(--line)}
+.confirm-ok{background:var(--red);color:#fff}
 </style>
 </head>
 <body>
@@ -610,6 +626,16 @@ table.growth td:first-child,table.growth th:first-child{position:sticky;left:0;b
 
 </div>
 
+<div class="confirm-modal" id="confirm-modal" hidden role="alertdialog" aria-modal="true" aria-labelledby="confirm-msg">
+  <div class="confirm-card">
+    <p class="confirm-msg" id="confirm-msg"></p>
+    <div class="confirm-btns">
+      <button type="button" class="confirm-cancel" id="confirm-cancel">取消</button>
+      <button type="button" class="confirm-ok" id="confirm-ok">確定</button>
+    </div>
+  </div>
+</div>
+
 <script>
 
 "use strict";
@@ -625,6 +651,22 @@ function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
 function esc(s){ return String(s).replace(/[&<>"']/g, function(c){
   return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
 function gauss(){ return (Math.random()+Math.random()+Math.random()-1.5)/1.5; }
+
+/* 自製確認彈窗：不用 window.confirm（部分瀏覽器/in-app webview 會直接擋掉回 false，
+   按鈕看起來像沒反應）。gameConfirm(訊息, 確定按鈕文字, 按確定時執行) */
+var confirmOnOk = null;
+function gameConfirm(msg, okLabel, onOk){
+  confirmOnOk = onOk;
+  $("confirm-msg").textContent = msg;
+  $("confirm-ok").textContent = okLabel || "確定";
+  $("confirm-modal").hidden = false;
+}
+function closeConfirm(){ $("confirm-modal").hidden = true; confirmOnOk = null; }
+$("confirm-ok").addEventListener("click", function(){
+  var fn = confirmOnOk; closeConfirm(); if (fn) fn();
+});
+$("confirm-cancel").addEventListener("click", closeConfirm);
+$("confirm-modal").addEventListener("click", function(e){ if (e.target === this) closeConfirm(); });
 
 /* ================================================================
    棒球音效：只用噪聲緩衝 + 濾波分層合成，沒有任何電子振盪音
@@ -1685,18 +1727,22 @@ function bindRunButton(id, type){
 }
 bindRunButton("btn-run-hold", "hold");
 bindRunButton("btn-run-send", "send");
-$("btn-quit-match").addEventListener("click", function(){
-  if (M && !M.over){
-    var seasonQuit = M.cfg && M.cfg.context === "season";
-    if (!confirm(seasonQuit
-        ? "確定離開這場比賽嗎？本場進度不會保存，賽季週次也不會推進，之後要重打這一場。"
-        : "確定離開這場快速比賽嗎？本場進度不會保存。")) return;
-  }
+function doQuitMatch(){
   clearTimers(); crowdStop(); dragging = false;
   var wasSeason = M && M.cfg && M.cfg.context === "season";
   M = null;
   if (wasSeason && G && !G._temp){ renderClub(); show("scr-club"); }
   else { refreshContinueButton(); show("scr-menu"); }
+}
+$("btn-quit-match").addEventListener("click", function(){
+  if (M && !M.over){
+    var seasonQuit = M.cfg && M.cfg.context === "season";
+    gameConfirm(seasonQuit
+        ? "確定離開這場比賽嗎？本場進度不會保存，賽季週次也不會推進，之後要重打這一場。"
+        : "確定離開這場快速比賽嗎？本場進度不會保存。", "離開比賽", doQuitMatch);
+    return;
+  }
+  doQuitMatch();
 });
 var spaceHeld = false;
 document.addEventListener("keydown", function(e){
@@ -4135,9 +4181,14 @@ playTrainAnim({pose:2, altPose:3, motion:"ta-hop",
 function finishTrainWeek(){
   var ev = currentEvent();
   if (!ev || ev.type !== "train") return;
-  if (G.trainPoints > 0 &&
-      !confirm("還剩 " + G.trainPoints + " 個訓練點沒用，結束訓練週後點數會消失、不會保留。確定要進入下一週嗎？"))
+  if (G.trainPoints > 0){
+    gameConfirm("還剩 " + G.trainPoints + " 個訓練點沒用，結束訓練週後點數會消失、不會保留。確定要進入下一週嗎？",
+      "進入下一週", doFinishTrainWeek);
     return;
+  }
+  doFinishTrainWeek();
+}
+function doFinishTrainWeek(){
   G.weekIdx++;
 var next = currentEvent();
 weeklyRecovery();
@@ -4901,10 +4952,13 @@ $("btn-continue").addEventListener("click", function(){
   sndTap(); renderClub(); show("scr-club");
 });
 $("btn-new-season").addEventListener("click", function(){
-  if (G && !G._temp &&
-      !confirm("已有進行中的賽季存檔。開始新賽季會覆寫目前存檔、從第一年重新開始，確定嗎？"))
+  sndTap();
+  if (G && !G._temp){
+    gameConfirm("已有進行中的賽季存檔。開始新賽季會覆寫目前存檔、從第一年重新開始，確定嗎？",
+      "開始新賽季", function(){ newSeason(false); });
     return;
-  sndTap(); newSeason(false);
+  }
+  newSeason(false);
 });
 $("btn-quick9").addEventListener("click", function(){ sndTap(); startQuickMatch(9); });
 $("btn-quick3").addEventListener("click", function(){ sndTap(); startQuickMatch(3); });
@@ -4915,13 +4969,14 @@ $("btn-howto").addEventListener("click", function(){
   if (!h.hidden) h.scrollIntoView({block:"start", behavior:"smooth"});
 });
 $("btn-reset-save").addEventListener("click", function(){
-  if (!confirm("確定要刪除賽季存檔嗎？球員成長與進度都會消失，無法復原。")) return;
-  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
-  G = null;
-  refreshContinueButton();
+  gameConfirm("確定要刪除賽季存檔嗎？球員成長與進度都會消失，無法復原。", "刪除存檔", function(){
+    try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+    G = null;
+    refreshContinueButton();
+  });
 });
 loadSave();
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.5.0</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.5.1</div></body>
 </html>
