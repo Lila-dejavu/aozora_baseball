@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.5.2 -->
+<!-- Version 1.5.3 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -2123,7 +2123,7 @@ function drawBackground(){
   ctx.fillStyle = "#dda868";
   ctx.beginPath(); ctx.ellipse(360,LAY.pitcherY-8,165,48,0,0,Math.PI*2); ctx.fill();
   ctx.fillStyle = "rgba(122,74,34,.25)";
-  ctx.beginPath(); ctx.ellipse(360,LAY.pitcherY,165,40,0,Math.PI); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(360,LAY.pitcherY,165,40,0,0,Math.PI); ctx.fill();
   ctx.fillStyle = "#ffffff"; ctx.fillRect(328,LAY.pitcherY-26,64,9);
   /* 本壘周圍與打擊區 */
   ctx.fillStyle = "#dda868";
@@ -5019,5 +5019,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.5.2</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.5.3</div></body>
 </html>
