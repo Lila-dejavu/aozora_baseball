@@ -4,4 +4,4 @@
 
 線上玩：https://lila-dejavu.github.io/aozora_baseball/
 
-Version 1.8.1
+Version 1.8.2

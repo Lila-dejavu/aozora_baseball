@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>青空高中棒球隊｜目標甲子園冠軍</title>
-<!-- Version 1.8.1 -->
+<!-- Version 1.8.2 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -1165,7 +1165,7 @@ function zoneToScreen(x, y){ return {x:ZONE_CX + x*ZONE_SX, y:ZONE_CY + y*ZONE_S
 function screenToZone(px, py){ return {x:(px-ZONE_CX)/ZONE_SX, y:(py-ZONE_CY)/ZONE_SY}; }
 function cursorRadius(){
 var b = currentBatter();
-var r = (40 + b.hit*0.42) * 0.85;  // B 圓半徑（1.6.5 縮小約15%）：有效打擊越高 B 圓越大（狀態/疲勞已算進 b.hit）
+var r = (40 + b.hit*0.42) * 0.85 * 0.5;  // B 圓半徑（1.8.2 巧打/強振都再縮小一半）：打擊越高 B 圓越大，選球眼×1.07、強振×0.82 比例不變
 if (b.abilities && b.abilities.indexOf("eye")>=0) r *= 1.07;
 if (powerSwing) r *= 0.82;        // 強振 B 變小，但打中品質加成（contactOutcome）
 return r;
@@ -1232,7 +1232,7 @@ function offsetDescription(ov){
    垂直 B 在 A 下方（dy>0）撈高成飛球，B 在 A 上方（dy<0）壓低成滾地球 */
 function hitDirection(ov){
   var dir = clamp(ov.dx/55, -1, 1);
-  var vertNorm = ov.dy/ov.cursorR;
+  var vertNorm = ov.dy/(ov.cursorR*2);   // 仰角看游標相對球心的絕對偏移：1.8.2 圈縮小一半，同樣偏移不因此變成沖天炮/滾地球
   return {dir:dir, vertNorm:vertNorm,
           side:dir < -0.33 ? "左邊" : dir > 0.33 ? "右邊" : "中間",
           flight:vertNorm > 0.35 ? "飛球" : vertNorm < -0.35 ? "滾地球" : "平飛球"};
@@ -1721,6 +1721,9 @@ function autoBattingPlan(batter, pitcher, pitch, balls, strikes){
                     - (eye ? 0.04 : 0), 0.55, 0.95);
   sigma = clamp(sigma + Math.max(0, batter.hit - 62) * 0.020
                       - Math.max(0, autoPitcherQuality(pitcher) - 62) * 0.010, 0.50, 0.95);
+  /* 1.8.2 擊球圈縮小一半：自動瞄準誤差同步縮小並依打擊校準（舊 sigma 對強打者有封頂，
+     直接等比縮小會讓平均打者幾乎打不到），維持打擊率隨素質分開、強打者明顯較高 */
+  sigma *= clamp(0.02 + batter.hit * 0.006, 0.26, 0.52);
   var tx = clamp(pitch.tx + gauss() * sigma * 2.1, -CURSOR_ZONE_LIMIT, CURSOR_ZONE_LIMIT);
   var ty = clamp(pitch.ty + gauss() * sigma * 2.1, -CURSOR_ZONE_LIMIT, CURSOR_ZONE_LIMIT);
   /* 揮棒時機：球到本壘前後，球速越快、打擊越差，時機誤差越大 */
@@ -5983,5 +5986,5 @@ $("pitcher-info").innerHTML =
 bbSafe("讀取存檔", loadSave);
 
 </script>
-<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.8.1</div></body>
+<div style="text-align:center;font-size:13px;color:#dbeafe;opacity:.95;padding:10px 8px 20px;font-weight:700">Version 1.8.2</div></body>
 </html>
